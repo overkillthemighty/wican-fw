@@ -22,6 +22,7 @@
 #include "ble_manager.h"
 #include "button_manager.h"
 #include "can_manager.h"
+#include "car_gps.h"
 #include "cmdline_manager.h"
 #include "data_logger.h"
 #include "external_storage.h"
@@ -146,13 +147,91 @@ static void gps_to_autopid(const usb_acm_gps_t *g)
                              (double)g->satellites);
 }
 
+/** The car's own fix (car_gps, 2026-11-26) in the dongle-fix shape that
+ *  /api/gps and HA's device_tracker read. The car counts no satellites;
+ *  its dilution of precision becomes the accuracy as the dongle's HDOP
+ *  does (x 5 m). */
+static void car_to_acm(const car_gps_fix_t *c, usb_acm_gps_t *g)
+{
+    memset(g, 0, sizeof(*g));
+    g->valid = c->valid;
+    g->latitude = c->latitude;
+    g->longitude = c->longitude;
+    g->altitude_m = c->has_altitude ? c->altitude_m : 0.0;
+    g->speed_kmph = c->has_speed ? c->speed_kmph : 0.0;
+    g->heading_deg = c->has_heading ? c->heading_deg : 0.0;
+    g->accuracy_m = c->has_dop ? (int)(c->dop * 5.0 + 0.5) : 0;
+    g->age_ms = c->age_ms;
+}
+
+/** /api/gps behind the console's own fix (usb_acm_cli's fallback): the
+ *  dongle's HTTP-polled fix, then the car's. */
+static esp_err_t gps_fallback(usb_acm_gps_t *out)
+{
+    car_gps_fix_t c;
+
+    if (espnetlink_link_gps_get(out) == ESP_OK)
+    {
+        return ESP_OK;
+    }
+
+    if (car_gps_get(&c) != ESP_OK)
+    {
+        memset(out, 0, sizeof(*out));
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    car_to_acm(&c, out);
+    return ESP_OK;
+}
+
+/** The car's fix as the gps_* values, when it is the fix /api/gps serves:
+ *  a USB receiver's or the dongle's live fix wins (theirs are published by
+ *  their own sinks). The route's answer equal to the car's position = no
+ *  other source had one. Only what the car sent is published (no altitude
+ *  of 0 for an altitude it did not send). Poller-task context. */
+static void car_gps_to_autopid(const car_gps_fix_t *c)
+{
+    usb_acm_gps_t g;
+
+    if (c == NULL || !c->valid ||
+        usb_acm_cli_gps_get(&g) != ESP_OK || !g.valid ||
+        g.latitude != c->latitude || g.longitude != c->longitude)
+    {
+        return;
+    }
+
+    autopid_publish_external("gps_latitude", "\xC2\xB0", c->latitude);
+    autopid_publish_external("gps_longitude", "\xC2\xB0", c->longitude);
+
+    if (c->has_altitude)
+    {
+        autopid_publish_external("gps_altitude", "m", c->altitude_m);
+    }
+
+    if (c->has_speed)
+    {
+        autopid_publish_external("gps_speed", "km/h", c->speed_kmph);
+    }
+
+    if (c->has_heading)
+    {
+        autopid_publish_external("gps_heading", "\xC2\xB0", c->heading_deg);
+    }
+}
+
 void main_glue_wire_gps(void)
 {
     usb_acm_cli_set_gps_sink(gps_to_autopid);
     espnetlink_link_set_gps_sink(gps_to_autopid);
     /* /api/gps (usb_acm_cli's route) serves the HTTP-polled fix when the
-       console has none: the WiFi-modem topology has no console at all */
-    usb_acm_cli_set_gps_fallback(espnetlink_link_gps_get);
+       console has none: the WiFi-modem topology has no console at all;
+       then the car's own (2026-11-26) */
+    usb_acm_cli_set_gps_fallback(gps_fallback);
+    /* the car's GPS frames: whatever AutoPID's filters catch goes to
+       car_gps (a filter per GPS frame, no parameters needed) */
+    car_gps_set_sink(car_gps_to_autopid);
+    autopid_set_frame_tap(car_gps_feed);
 }
 
 /** The USB connector summary for GET /api/status (2026-10-13): the web UI's
