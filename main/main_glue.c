@@ -130,10 +130,22 @@ void main_glue_wire_ble_cli(void)
  *  link) become first-class autopid parameters, so a fix reaches HA
  *  (autopid_data), the data_logger, the dashboard and event rules with no
  *  per-consumer GPS code. Only a live fix is published; the last known
- *  position persists in autopid's cache. Poll-task context: non-blocking. */
-static void gps_to_autopid(const usb_acm_gps_t *g)
+ *  position persists in autopid's cache. Poll-task context: non-blocking.
+ *  Since 2026-12-02 only the source GET /api/gps serves publishes (the
+ *  `gps_sources` order of usb_acm_cli): a source behind another with a
+ *  live fix, or left out of the list, publishes nothing. */
+static bool gps_served(usb_acm_gps_src_t mine)
 {
-    if (g == NULL || !g->valid)
+    usb_acm_gps_t g;
+    usb_acm_gps_src_t src;
+
+    return usb_acm_cli_gps_get_src(&g, &src) == ESP_OK && g.valid &&
+           src == mine;
+}
+
+static void gps_to_autopid(const usb_acm_gps_t *g, usb_acm_gps_src_t mine)
+{
+    if (g == NULL || !g->valid || !gps_served(mine))
     {
         return;
     }
@@ -164,16 +176,20 @@ static void car_to_acm(const car_gps_fix_t *c, usb_acm_gps_t *g)
     g->age_ms = c->age_ms;
 }
 
-/** /api/gps behind the console's own fix (usb_acm_cli's fallback): the
- *  dongle's HTTP-polled fix, then the car's. */
-static esp_err_t gps_fallback(usb_acm_gps_t *out)
+static void usb_gps_to_autopid(const usb_acm_gps_t *g)
+{
+    gps_to_autopid(g, USB_ACM_GPS_SRC_USB);
+}
+
+static void link_gps_to_autopid(const usb_acm_gps_t *g)
+{
+    gps_to_autopid(g, USB_ACM_GPS_SRC_LINK);
+}
+
+/** The car's fix as a source of GET /api/gps (`car` in gps_sources). */
+static esp_err_t car_gps_source(usb_acm_gps_t *out)
 {
     car_gps_fix_t c;
-
-    if (espnetlink_link_gps_get(out) == ESP_OK)
-    {
-        return ESP_OK;
-    }
 
     if (car_gps_get(&c) != ESP_OK)
     {
@@ -185,18 +201,12 @@ static esp_err_t gps_fallback(usb_acm_gps_t *out)
     return ESP_OK;
 }
 
-/** The car's fix as the gps_* values, when it is the fix /api/gps serves:
- *  a USB receiver's or the dongle's live fix wins (theirs are published by
- *  their own sinks). The route's answer equal to the car's position = no
- *  other source had one. Only what the car sent is published (no altitude
- *  of 0 for an altitude it did not send). Poller-task context. */
+/** The car's fix as the gps_* values, when it is the fix /api/gps serves
+ *  (gps_sources). Only what the car sent is published (no altitude of 0
+ *  for an altitude it did not send). Poller-task context. */
 static void car_gps_to_autopid(const car_gps_fix_t *c)
 {
-    usb_acm_gps_t g;
-
-    if (c == NULL || !c->valid ||
-        usb_acm_cli_gps_get(&g) != ESP_OK || !g.valid ||
-        g.latitude != c->latitude || g.longitude != c->longitude)
+    if (c == NULL || !c->valid || !gps_served(USB_ACM_GPS_SRC_CAR))
     {
         return;
     }
@@ -222,12 +232,14 @@ static void car_gps_to_autopid(const car_gps_fix_t *c)
 
 void main_glue_wire_gps(void)
 {
-    usb_acm_cli_set_gps_sink(gps_to_autopid);
-    espnetlink_link_set_gps_sink(gps_to_autopid);
-    /* /api/gps (usb_acm_cli's route) serves the HTTP-polled fix when the
-       console has none: the WiFi-modem topology has no console at all;
-       then the car's own (2026-11-26) */
-    usb_acm_cli_set_gps_fallback(gps_fallback);
+    usb_acm_cli_set_gps_sink(usb_gps_to_autopid);
+    espnetlink_link_set_gps_sink(link_gps_to_autopid);
+    /* /api/gps (usb_acm_cli's route) serves the first live fix in the
+       order of its gps_sources setting (2026-12-02; default usb, link,
+       car): the USB connector's own, the dongle's HTTP-polled one (the
+       WiFi-modem topology has no console at all), the car's */
+    usb_acm_cli_set_gps_source(USB_ACM_GPS_SRC_LINK, espnetlink_link_gps_get);
+    usb_acm_cli_set_gps_source(USB_ACM_GPS_SRC_CAR, car_gps_source);
     /* the car's own fix: car_gps assembles the GPS_* AutoPID values (a
        vehicle profile's or the user's own rows, 2026-12-02); they reach
        it through the value sink (main_glue_wire_autopid_logger) */
