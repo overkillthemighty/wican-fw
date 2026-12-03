@@ -255,7 +255,7 @@ void app_main(void)
     main_boot_init("usb_host_manager_init", usb_host_manager_init);
     main_boot_init("usb_acm_cli_init", usb_acm_cli_init);
     main_boot_init("espnetlink_link_init", espnetlink_link_init);
-    main_boot_init("car_gps_init", car_gps_init); /* the car's GPS frames */
+    main_boot_init("car_gps_init", car_gps_init); /* the car's GPS_* values */
     main_boot_init("j2534_server_init", j2534_server_init);
     /* BLE stream-channel consumers: settings/log descriptors only here;
        their channels register in _start(), before ble_manager_start() */

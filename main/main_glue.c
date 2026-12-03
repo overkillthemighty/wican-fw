@@ -228,10 +228,10 @@ void main_glue_wire_gps(void)
        console has none: the WiFi-modem topology has no console at all;
        then the car's own (2026-11-26) */
     usb_acm_cli_set_gps_fallback(gps_fallback);
-    /* the car's GPS frames: whatever AutoPID's filters catch goes to
-       car_gps (a filter per GPS frame, no parameters needed) */
+    /* the car's own fix: car_gps assembles the GPS_* AutoPID values (a
+       vehicle profile's or the user's own rows, 2026-12-02); they reach
+       it through the value sink (main_glue_wire_autopid_logger) */
     car_gps_set_sink(car_gps_to_autopid);
-    autopid_set_frame_tap(car_gps_feed);
 }
 
 /** The USB connector summary for GET /api/status (2026-10-13): the web UI's
@@ -332,12 +332,22 @@ void main_glue_wire_vehicle_status(void)
     dev_status_manager_set_vehicle_provider(vehicle_summary);
 }
 
+/** AutoPID's one value sink, to both who read every sample: the logger
+ *  and car_gps (2026-12-02: the GPS_* values make the car's own fix; it
+ *  ignores every other name at once). AutoPID's tasks: neither blocks. */
+static void autopid_values_out(const char *name, const char *unit,
+                               double value, bool changed)
+{
+    data_logger_autopid_sink(name, unit, value, changed);
+    car_gps_value(name, unit, value, changed);
+}
+
 /** Composition glue: autopid samples -> the logger's params stream
  *  (gated by data_logger's autopid_log setting; both components stay
- *  ignorant of each other). */
+ *  ignorant of each other) and car_gps. */
 void main_glue_wire_autopid_logger(void)
 {
-    autopid_set_value_sink(data_logger_autopid_sink);
+    autopid_set_value_sink(autopid_values_out);
 }
 
 /** Composition glue: the unit's battery voltage -> the logger's params
