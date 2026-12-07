@@ -31,9 +31,11 @@
 #include "fw_update.h"
 
 #include "main_sleep.h"
+#include "main_txlog.h"
 
 static void on_prepare_sleep(void)
 {
+    main_txlog_sleep_begin(); /* the bus is still up: counters, then the line */
     /* 2026-12-01: Home Assistant hears "going to sleep" from the device (the
        push's `sleep_state: sleeping`, the cause, the wake time) while
        everything is still up; INVALID_STATE = no webhook, nothing waited
@@ -66,6 +68,7 @@ static void on_prepare_sleep(void)
     (void)wifi_manager_stop();
     (void)ble_http_stop();
     (void)ble_manager_stop();
+    main_txlog_sleep_flush(); /* the card is still there: the last lines */
     (void)external_storage_stop();
     (void)led_manager_stop(); /* LED dark through the naps (legacy
                                  led_set_level(0,0,0) parity) */

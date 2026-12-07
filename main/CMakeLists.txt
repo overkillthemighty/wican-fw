@@ -9,6 +9,7 @@ idf_component_register(
          "main_park.c"
          "main_safemode.c"
          "main_sleep.c"
+         "main_txlog.c"
     INCLUDE_DIRS "."
     EMBED_FILES "web/safemode.html"
     REQUIRES api_http autopid ha_webhooks data_destinations battery_monitor ble_manager bridge_manager
@@ -24,7 +25,7 @@ idf_component_register(
              log_manager log_sinks mdns_manager
              mqtt_can mqtt_manager obd_chip obd_gate ota_manager partition_migrate
              fw_update
-             restart_tracker rtc_manager settings_manager socket_manager
+             restart_tracker rtc_manager settings_manager socket_manager tx_log
              sleep_manager usb_host_manager vpn_manager ip4_routes lwip_guard flash_jobs
              websocket_manager wifi_manager esp_driver_uart esp_netif
              web_ui_v2

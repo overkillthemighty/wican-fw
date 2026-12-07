@@ -90,6 +90,8 @@
 #include "main_heap.h"
 #include "main_park.h"
 #include "main_safemode.h"
+#include "main_txlog.h"
+#include "tx_log.h"
 #include "bridge_endpoints.h"
 #include "mqtt_can.h"
 #include "translator_gvret.h"
@@ -212,6 +214,9 @@ void app_main(void)
     main_boot_init("wifi_manager_init", wifi_manager_init);
     /* the bus-conversation gate BEFORE its two requester sides */
     main_boot_init("obd_gate_init", obd_gate_init);
+    /* the transmit log (2026-12-07, private build): BEFORE the chip and the
+       bus come up, so their first lines are in it */
+    main_boot_init("main_txlog_init", main_txlog_init);
     main_boot_init("obd_chip_init", obd_chip_init);
     main_boot_init("ble_manager_init", ble_manager_init);
     main_boot_init("socket_manager_init", socket_manager_init);
@@ -317,6 +322,7 @@ void app_main(void)
     main_boot_init("script_engine_register_http", script_engine_register_http);
     main_boot_init("config_backup_register_http", config_backup_register_http);
     main_boot_init("fw_update_register_http", fw_update_register_http);
+    main_boot_init("tx_log_register_http", tx_log_register_http);
     /* CLI commands: each component registers its own INSIDE its settings
        apply, gated by its `cli` setting (meatpi 2026-07-05, ownership
        lives in the component, not here); main_cli adds only the
@@ -363,6 +369,7 @@ void app_main(void)
     bool imu_ok = main_boot_start("imu_manager", imu_manager_start);
     bool batt_ok = main_boot_start("battery_monitor",
                                    battery_monitor_start);
+    main_boot_start("main_txlog", main_txlog_start); /* reads the battery */
     bool wifi_ok = main_boot_start("wifi_manager", wifi_manager_start);
     /* esp-mdns tracks interface events itself: safe pre-network */
     bool mdns_ok = main_boot_start("mdns_manager", mdns_manager_start);
