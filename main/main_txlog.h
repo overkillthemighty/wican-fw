@@ -21,5 +21,6 @@ esp_err_t main_txlog_start(void);
  *  up) and a "sleep entering" line. */
 void main_txlog_sleep_begin(void);
 
-/** Last thing before the SD card goes down: the volts line, then flush. */
+/** Last thing before the SD card goes down: the volts line, then flush and
+ *  suspend the writer (it never touches /sd again). */
 void main_txlog_sleep_flush(void);
