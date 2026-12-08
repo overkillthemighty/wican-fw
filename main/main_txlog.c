@@ -111,6 +111,33 @@ static void stats_snapshot(void)
     s_have_prev = true;
 }
 
+/** What the log itself lost, when that moves. */
+static void log_health_snapshot(void)
+{
+    static uint32_t prev_lost;
+    static uint32_t prev_drops;
+    static uint32_t prev_errors;
+    tx_log_stats_t st;
+
+    tx_log_get_stats(&st);
+
+    if (st.lost_lines == prev_lost && st.lock_drops == prev_drops &&
+        st.write_errors == prev_errors)
+    {
+        return;
+    }
+
+    prev_lost = st.lost_lines;
+    prev_drops = st.lock_drops;
+    prev_errors = st.write_errors;
+    tx_log_note("txlog health lost=%lu lock_drops=%lu ring_dropped=%lu "
+                "write_errors=%lu pending=%lu",
+                (unsigned long)st.lost_lines, (unsigned long)st.lock_drops,
+                (unsigned long)st.dropped_lines,
+                (unsigned long)st.write_errors,
+                (unsigned long)st.ring_pending);
+}
+
 static void note_clock_valid(void)
 {
     struct timeval tv;
@@ -153,6 +180,7 @@ static void txlog_task(void *arg)
         if (tick % TXLOG_STATS_S == 0)
         {
             stats_snapshot();
+            log_health_snapshot();
         }
     }
 }
@@ -165,21 +193,17 @@ static void on_pre_restart(restart_tracker_planned_reason_t reason,
     tx_log_note("restart planned reason=%s source=%s",
                 restart_tracker_planned_reason_to_str(reason),
                 restart_tracker_source_to_str(source));
-    (void)tx_log_flush(TXLOG_FLUSH_MS);
+    (void)tx_log_suspend_files(TXLOG_FLUSH_MS);
 }
 
 esp_err_t main_txlog_init(void)
 {
     restart_tracker_record_t rec;
-    uint32_t boot_id = 0;
     bool have_rec = (restart_tracker_get_latest_record(&rec) == ESP_OK);
 
-    if (have_rec)
-    {
-        boot_id = rec.sequence;
-    }
-
-    esp_err_t err = tx_log_init(boot_id);
+    /* the file id comes from the card, not from rec.sequence (that count
+       restarts at 1 after a power cycle) */
+    esp_err_t err = tx_log_init();
 
     if (err != ESP_OK)
     {
@@ -246,5 +270,7 @@ void main_txlog_sleep_flush(void)
 
     volts_text(volts, sizeof(volts));
     tx_log_note("sleep volts=%s", volts);
-    (void)tx_log_flush(TXLOG_SLEEP_MS);
+    /* the writer is idle after this and will not touch /sd again: the card
+       can be unmounted */
+    (void)tx_log_suspend_files(TXLOG_SLEEP_MS);
 }
