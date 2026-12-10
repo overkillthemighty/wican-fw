@@ -23,6 +23,7 @@
 #include "button_manager.h"
 #include "can_manager.h"
 #include "car_gps.h"
+#include "mesh_link.h"
 #include "cmdline_manager.h"
 #include "data_logger.h"
 #include "external_storage.h"
@@ -187,6 +188,15 @@ static bool usb_summary(dev_status_usb_t *out)
             out->kind = DEV_STATUS_USB_GPS;
             out->fix = usb_acm_cli_gps_get(&g) == ESP_OK;
             out->satellites = out->fix ? g.satellites : 0;
+            return true;
+        }
+        if (usb_acm_cli_connected())   /* a serial device it bound (2026-12-10) */
+        {
+            char n[12];
+            out->kind = DEV_STATUS_USB_SERIAL;
+            out->link = mesh_link_session(n, sizeof(n));
+            snprintf(out->product, sizeof(out->product), "%s%s",
+                     n[0] ? "Meshtastic " : "Serial device", n);
             return true;
         }
         out->kind = DEV_STATUS_USB_OTHER;
