@@ -63,27 +63,68 @@ Developer mode off again.
 Do this with the Meshtastic app **before** plugging the radio into the
 WiCAN (afterwards the WiCAN is the radio's only app connection).
 
-1. Update it to Meshtastic **2.8.x**, set your region and the channel your
-   other radios use.
-2. Recommended settings for a radio that lives on the WiCAN (the WiCAN
-   warns about each one it finds; see step 5):
+1. Update it to Meshtastic **2.8.x**. An update that erases the radio
+   resets **everything**, so do the rest of this list after it.
+2. Set the LoRa **region**, **modem preset** and **channels** exactly as on
+   your other radios (a radio with region UNSET does not transmit at all;
+   a different preset or channel key means the radios cannot hear each
+   other). Set the hop limit (3 to 7).
+3. Add your phone radio's public key as an **admin key** (Security
+   settings), so you can manage the radio over the mesh later. Without it
+   the radio refuses remote admin.
+4. Recommended settings for a radio that lives on the WiCAN (the WiCAN
+   warns about each one it finds; see section 5):
    - **Bluetooth off.** A phone paired over Bluetooth could control the
-     radio and would compete with the WiCAN for incoming messages.
+     radio and would compete with the WiCAN for incoming messages. Do this
+     last: the app needs Bluetooth (or USB) for the other steps.
    - **Wi-Fi off, MQTT off.**
    - **No Store & Forward server.** A server keeps incoming text messages
      and never passes them on to the WiCAN.
    - **No legacy admin channel.**
    - Role **CLIENT**, rebroadcast mode **ALL** (or CORE_PORTNUMS_ONLY);
      power saving off.
-   - Hop limit to taste (the WiCAN can also set it per packet).
-3. **Back up the radio's private key** (Security settings). If the radio is
-   ever wiped and gets a new key, every radio that trusted the old one will
-   refuse it until you clear it from their node lists.
-4. Make sure the radios that will talk to each other **know each other's
-   keys**: they must have heard each other's node info (send one direct
-   message each way, or check that each shows up in the other's node list
-   with a key).
-5. Plug the radio into the WiCAN's USB port.
+5. **Back up the radio's private key** (Security settings). See "If the
+   radio gets a new key" below for why.
+6. Make sure the radios that will talk to each other **know each other's
+   keys** (see "Exchanging keys" below).
+7. Plug the radio into the WiCAN's USB port.
+
+### Exchanging keys
+
+Everything the WiCAN sends is PKI-encrypted to the destination's key, and
+it refuses to send at all when its radio does not have that key. So the
+car's radio and every radio it talks to (your phone's, Home Assistant's)
+must have heard each other's **node info**. Any of these does it:
+
+- In the Meshtastic app, connected to either radio: open the other radio in
+  the node list and choose **Exchange user info**.
+- A message on a channel both radios share, from the other radio: a radio
+  with a nearly empty node list (such as a freshly reset one) answers a
+  node it does not know by sending its own node info and asking for theirs.
+  From Home Assistant that is the Meshtastic integration's broadcast
+  channel message action.
+- Waiting: radios broadcast their node info every few hours.
+
+`stats.pki_refused` in `/api/mesh` counts sends the radio refused for want
+of a key; once it stops rising and `reports_delivered` rises, the keys are
+in place.
+
+### If the radio gets a new key
+
+A Meshtastic update that erases the radio, or a factory reset, gives it a
+**new key pair and, on 2.8, a new node number**, and puts every setting
+back to its default (region, preset, channels, hop limit, admin keys,
+Bluetooth). Then:
+
+1. Set it up again (steps 2 to 4 above), or restore the key you backed up.
+2. In Home Assistant, put the new node id into the blueprint automation's
+   **WiCAN's Meshtastic node**.
+3. Let the radios exchange keys again (above). Radios that still hold the
+   old key for this node number may need the node removed from their node
+   list first.
+
+The WiCAN's own Trusted senders hold the *other* radios' keys, so they need
+no change.
 
 ---
 
@@ -208,7 +249,7 @@ for timed commands append `{{ now().timestamp() | int }}`.
 | `state` | `ready` when the WiCAN is talking to the radio |
 | `node` | the radio's node id |
 | `node_fw` | the radio's Meshtastic version |
-| `node_warnings` | radio settings to fix: `bluetooth_on`, `bluetooth_no_pin`, `store_forward_server`, `admin_channel`, `mqtt_on`, `wifi_on`, `power_saving`, `no_rebroadcast` |
+| `node_warnings` | radio settings to fix: `bluetooth_on`, `bluetooth_no_pin`, `store_forward_server`, `admin_channel`, `mqtt_on`, `wifi_on`, `power_saving`, `no_rebroadcast`. Read when the WiCAN connects to the radio; a setting changed later shows after the radio's next restart |
 | `recent` | the last direct messages: sender, key, command, verdict |
 | `stats.accepted` / `refused` / `strangers` / `unproven` | commands taken, refused, from unknown radios, not provably from who they claim |
 | `stats.reports_delivered` / `report_retries` / `reports_failed` | telemetry confirmed, resent, given up |
@@ -231,8 +272,17 @@ ready**.
   in `recent`: the message never reached the car's radio.
 - **`stats.pki_refused` goes up:** the car's radio does not know the
   destination's key (for example Home Assistant's radio). Let the two
-  radios exchange node info, or check that the key in Trusted senders is
-  the radio's current key.
+  radios exchange keys (section 2, "Exchanging keys"), or check that the
+  key in Trusted senders is that radio's current key.
+- **Nothing gets through after a Meshtastic update:** the update probably
+  erased the radio (section 2, "If the radio gets a new key"). Check its
+  region, preset and channels first: with the wrong ones it hears nothing.
+- **The radio ignores remote admin:** it has no admin key for the radio
+  you send from (a reset clears them). Add one locally, over Bluetooth or
+  USB.
+- **Home Assistant cannot message the car's radio:** the integration's
+  direct-message and traceroute actions only target nodes it has a device
+  for. Use the broadcast channel message action instead, or the app.
 - **Telemetry not in Home Assistant:** check `stats.reports_delivered`, the
   blueprint automation's traces, and that the report list in the blueprint
   is an exact copy of the WiCAN's.
