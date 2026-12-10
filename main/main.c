@@ -32,6 +32,7 @@
 #include "usb_host_manager.h"
 #include "usb_acm_cli.h"
 #include "espnetlink_link.h"
+#include "mesh_link.h"
 #include "j2534_server.h"
 #include "iperf_manager.h"
 #include "can_selftest.h"
@@ -278,6 +279,9 @@ void app_main(void)
     main_boot_init("interface_manager_init", interface_manager_init);
     main_boot_init("event_manager_init", event_manager_init); /* BEFORE the
         components that declare sources/actions in their inits */
+    /* research 2026-12-09: a Meshtastic node on the USB port (its settings,
+       the mesh.* source/action and /api/mesh); AFTER event_manager_init */
+    main_boot_init("mesh_link_init", mesh_link_init);
     main_boot_init("autopid_init", autopid_init); /* /data mounted above */
     main_boot_init("ha_webhooks_init", ha_webhooks_init); /* HA telemetry link */
     main_boot_init("data_destinations_init", data_destinations_init); /* MQTT /
@@ -493,6 +497,7 @@ void app_main(void)
        over USB, then its WiFi AP (USB = power only) or USB-Ethernet;
        AFTER wifi_manager + usb_host_manager (it reads both) */
     main_boot_start("espnetlink_link", espnetlink_link_start);
+    main_boot_start("mesh_link", mesh_link_start); /* after usb_acm_cli */
     /* glue: dongle GPS fixes (console poll OR the HTTP poll over the
        AP/USB) -> autopid parameters (gps_*), so they flow to HA / logger /
        dashboard / rules like any polled value; and the HTTP cache backs
