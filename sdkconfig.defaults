@@ -156,6 +156,10 @@ CONFIG_CHERRYUSB_HOST_CDC_NCM=y
 CONFIG_CHERRYUSB_HOST_ASIX=y
 # RTL8152 disabled (meatpi 2026-07-13): needs a 32 KB internal-DMA RX pool; ASIX is the supported adapter
 # CONFIG_CHERRYUSB_HOST_RTL8152 is not set
+# CP210x USB-UART bridge (2026-12-09): one 64 B internal control buffer.
+# usb_acm_cli serves it as the same serial port as a CDC-ACM device
+# (Heltec LoRa 32 V3 and other CP2102 boards).
+CONFIG_CHERRYUSB_HOST_CP210X=y
 
 # microlink/Tailscale Noise protocol (ts2021) uses mbedtls ChaChaPoly +
 # ChaCha20 for the control-plane crypto: off by default in mbedtls 4.
