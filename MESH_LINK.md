@@ -4,7 +4,7 @@ This fork lets a **WiCAN Pro** talk over a **Meshtastic** LoRa mesh, through a
 stock Meshtastic radio plugged into the WiCAN's USB port. With it you can:
 
 - **send commands to the car** as Meshtastic direct messages (`STATUS`,
-  `LOCK 1796871725`, ...), from your phone's Meshtastic app or from Home
+  `lock`, then the code the car replies, ...), from your phone's Meshtastic app or from Home
   Assistant; only radios you trust, proven by their encryption key, are
   obeyed;
 - **get the car's data in Home Assistant when it is away from Wi-Fi**: up to
@@ -139,7 +139,7 @@ description; the important ones:
 | Trusted senders | One entry per radio that may send commands or receive telemetry: a short **name** (e.g. `phone`, `ha`), its **node** id (`!1a2b3c9c`) and its **key** |
 | Require PKI | On (recommended) |
 | Commands that need no time | e.g. `STATUS,HELP,REPORT` |
-| Other allowed commands | e.g. `ECHO,LOCK,UNLOCK` (these need the time, see below) |
+| Other allowed commands | e.g. `LOCK,UNLOCK,START,STOP` (these need a code or the time, see section 4) |
 | Telemetry values | the values to send when off Wi-Fi, e.g. `SOC/0.1,FUEL/0.5,battery.voltage/0.01,ODOMETER/1/4` |
 | Send telemetry to | the name of your Home Assistant radio, e.g. `ha` |
 
@@ -185,17 +185,38 @@ Optional pacing:
 
 ### From your phone (Meshtastic app)
 
-Send a **direct message** to the car's radio:
+Send a **direct message** to the car's radio.
 
-- `STATUS`, `HELP`, `REPORT`: commands that need no time.
-- `ECHO hello 1796871725`: every other command must **end with the current
-  Unix time** (seconds since 1970, e.g. from `date +%s` or an online
-  converter). The WiCAN accepts it only within a few minutes of its own
-  clock, and only once, so a recorded message cannot be replayed later.
+**Commands that only read** (`STATUS`, `HELP`, `REPORT`): just send the
+word.
 
-The answer comes back as a direct message. A command that was refused gets
-a short reason (`LOCK refused: unknown_cmd`), unless it was too old or a
-replay; messages from radios that are not trusted are ignored silently.
+**Commands that act on the car** (`LOCK`, `UNLOCK`, `START`, ...) need
+proof that the message is fresh, so a recording of it cannot be played
+back later. The easy way is a code:
+
+| You send | The car answers |
+|---|---|
+| `lock` | `LOCK code 482193 (2 min)` |
+| `lock 482193` | `LOCK sent` (or why it was refused) |
+
+- A code works once, for 2 minutes, only for the radio that asked and only
+  for that exact command.
+- Asking again while a code is still valid sends the same code again.
+- After 3 wrong codes in a row, codes are switched off for that radio for
+  10 minutes (longer if it keeps happening); the car tells you once
+  (`codes locked for 10 min ...`). Commands with the Unix time still work
+  then, and one of them ends the lockout.
+- The car answers at most once every 20 seconds per radio, so wait a
+  moment if you get no reply.
+
+**With the Unix time instead of a code:** end the command with the current
+Unix time (seconds since 1970), e.g. `lock 1796946060`. It is accepted only
+within 3 minutes of the car's clock, and only once. This is the form for
+automations (Home Assistant).
+
+A refused command gets a short reason (`LOCK refused: unknown_cmd`), except
+when it was too old or a replay; messages from radios that are not trusted
+are ignored silently.
 
 ### From Home Assistant
 
