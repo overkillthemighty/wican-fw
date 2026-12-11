@@ -4,7 +4,7 @@ This fork lets a **WiCAN Pro** talk over a **Meshtastic** LoRa mesh, through a
 stock Meshtastic radio plugged into the WiCAN's USB port. With it you can:
 
 - **send commands to the car** as Meshtastic direct messages (`STATUS`,
-  `lock`, then the code the car replies, ...), from your phone's Meshtastic app or from Home
+  `lock`, then paste back the car's reply, ...), from your phone's Meshtastic app or from Home
   Assistant; only radios you trust, proven by their encryption key, are
   obeyed;
 - **get the car's data in Home Assistant when it is away from Wi-Fi**: up to
@@ -196,9 +196,13 @@ back later. The easy way is a code:
 
 | You send | The car answers |
 |---|---|
-| `lock` | `LOCK code 482193 (2 min)` |
-| `lock 482193` | `LOCK sent` (or why it was refused) |
+| `lock` | `LOCK 482193` |
+| `LOCK 482193` (paste the reply back), or just `482193` | `LOCK sent` (or why it was refused) |
 
+- The reply is exactly what to send back: paste it as your reply, or send
+  only the 6-digit code (a code on its own answers the latest code the car
+  sent you). A full stop or other punctuation your keyboard adds at the end
+  is ignored.
 - A code works once, for 2 minutes, only for the radio that asked and only
   for that exact command.
 - Asking again while a code is still valid sends the same code again.
