@@ -338,8 +338,8 @@ clones the **upstream** one when it is missing, which has no mesh_link.
 Clone the fork there first:
 
 ```sh
-git clone -b mesh-link https://github.com/overkillthemighty/meatpi-components.git meatpi-components
-git clone -b mesh-link https://github.com/overkillthemighty/wican-fw.git
+git clone -b mesh-link-2 https://github.com/overkillthemighty/meatpi-components.git meatpi-components
+git clone -b mesh-link-2 https://github.com/overkillthemighty/wican-fw.git
 cd wican-fw
 idf.py build
 ```
