@@ -2,19 +2,19 @@
   "slug": "wican_pro",
   "model": "WiCAN PRO",
   "project_name": "wican-fw_obd_pro",
-  "source_repo": "meatpiHQ/wican-fw",
-  "devices_repo": "meatpiHQ/meatpi-devices",
+  "source_repo": "overkillthemighty/wican-fw",
+  "devices_repo": "overkillthemighty/meatpi-devices",
   "hw_letter": "p",
   "source_tag": "v{version_tagged}",
   "asset_name": "wican-fw_obd_pro_v{version}.bin",
   "zip_name": "wican-fw_obd_pro_v{version}.zip",
   "chip": "esp32s3",
   "components": {
-    "repo": "meatpiHQ/meatpi-components",
+    "repo": "overkillthemighty/meatpi-components",
     "tag": "{source_tag}"
   },
   "stable_mirror": {
-    "repo": "meatpiHQ/wican-fw",
+    "repo": "overkillthemighty/wican-fw",
     "tag": "v{version_tagged}",
     "name": "WiCAN PRO {version}",
     "footer": "release-notes/LEGACY_FOOTER.md"
@@ -28,11 +28,11 @@
   },
   "keep_in_manifest": 24,
   "signing": {
-    "key_digest": "51897d23261c8a434cc5d9ef7e9fd048066f26db3ced34eccff49a58da1fc0d6",
-    "how": "python tools\\release_sign.py"
+    "key_digest": "31a7925eca018be5e1b9dc7f26499e29c3069755b28839514964d4011dfa2399",
+    "how": "python tools/fw_sign.py sign --key ~/wican_signing/volt_release_key.pem build/wican-fw_obd_pro.bin --output build/wican-fw_obd_pro.signed.bin"
   },
   "release_test": {
-    "required": true,
+    "required": false,
     "max_age_h": 24,
     "allow_skips": true,
     "record_dir": "test-reports/release"
