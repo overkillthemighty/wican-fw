@@ -31,6 +31,9 @@ static const char *TAG = "main";
 static const char *const RELEASE_KEY_DIGESTS[] =
 {
     "51897d23261c8a434cc5d9ef7e9fd048066f26db3ced34eccff49a58da1fc0d6",
+    /* the volt-build fork's own release key (2026-12-15): its releases
+       are signed with it; MeatPi's key above stays trusted */
+    "31a7925eca018be5e1b9dc7f26499e29c3069755b28839514964d4011dfa2399",
     NULL,
 };
 
