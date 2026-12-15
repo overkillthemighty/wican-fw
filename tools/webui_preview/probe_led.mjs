@@ -133,8 +133,10 @@ check("and stages it for Submit Changes", !!staged());
 const idle = $("#view .led-idle input[type=color]");
 check("the idle colour is shown", idle.value === "#00ccff", idle.value);
 const sw = $("#view .led-idle input[type=checkbox]");
-sw.checked = false; fire(sw, "change");
-check("the status switch is staged", staged().status_enabled === false);
+check("the status table is off by default (opt-in, 2026-12-15)", sw.checked === false);
+check("the switch sits above the rows, with its explanation", !!(sw.compareDocumentPosition(rows()[0]) & 4) && /Off by default/.test($("#view").textContent), "");
+sw.checked = true; fire(sw, "change");
+check("the status switch is staged", staged().status_enabled === true);
 
 /* the poll: an alert, the firmware update, the LED off, a row's parse error */
 w.__mockLed = { led: { priority: "alert", mode: "solid", r: 255, g: 0, b: 0, status: { enabled: true, row: 1, name: "Wi-Fi, no VPN", error_rows: [] } } };
@@ -146,6 +148,9 @@ check("the firmware update is named", /Updating firmware/.test(live().textConten
 w.__mockLed = { led: { priority: "idle", mode: "solid", r: 0, g: 204, b: 255, status: { enabled: true, row: -1, name: "", error_rows: [{ row: 2, error: "condition 1: no \"value\"" }] } } };
 await sleep(2300);
 check("idle: no row matches, and the row that cannot be read says so", /Idle colour \(no status row matches\)/.test(live().textContent) && /could not be read/.test(rows()[2].textContent), live().textContent);
+w.__mockLed = { led: { priority: "idle", mode: "solid", r: 0, g: 204, b: 255, status: { enabled: false, row: -1, name: "", error_rows: [] } } };
+await sleep(2300);
+check("table off: the preview says the idle colour is shown", /Status table off: idle colour shown/.test(live().textContent), live().textContent);
 w.__mockLed = { led: { priority: null } };
 await sleep(2300);
 check("the LED not running is said", /not running/.test(live().textContent), live().textContent);
