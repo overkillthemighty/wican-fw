@@ -1,3 +1,5 @@
+> **This is the `volt-build` fork** of MeatPi's WiCAN firmware, not the official one. See [FORK.md](FORK.md) for what lives where (three repositories), what the fork adds, and how its signed updates work.
+
 <img src="https://github.com/slimelec/ollie-hw/blob/master/images/mpi_logo.png" width=300>
 
 [www.meatpi.com](https://www.meatpi.com)
