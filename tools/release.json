@@ -29,7 +29,7 @@
   "keep_in_manifest": 24,
   "signing": {
     "key_digest": "31a7925eca018be5e1b9dc7f26499e29c3069755b28839514964d4011dfa2399",
-    "how": "python tools/fw_sign.py sign --key ~/wican_signing/volt_release_key.pem build/wican-fw_obd_pro.bin --output build/wican-fw_obd_pro.signed.bin"
+    "how": "python tools/fw_sign.py sign --key <the fork's release key file, kept outside every repository> build/wican-fw_obd_pro.bin --output build/wican-fw_obd_pro.signed.bin"
   },
   "release_test": {
     "required": false,
