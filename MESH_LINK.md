@@ -1,3 +1,5 @@
+> **Abandoned (2026-12-15).** This Meshtastic-only branch is no longer maintained. Everything in it continues in the fork's full build, the **`volt-build`** branch: see [FORK.md](https://github.com/overkillthemighty/wican-fw/blob/volt-build/FORK.md). Kept only for history.
+
 # WiCAN + Meshtastic (mesh_link)
 
 This fork lets a **WiCAN Pro** talk over a **Meshtastic** LoRa mesh, through a
