@@ -1134,7 +1134,7 @@
    "idle_g": 204,
    "idle_b": 255,
    "cli": true,
-   "status_enabled": true,
+   "status_enabled": false,
    "status": []
   },
   "schema": {
