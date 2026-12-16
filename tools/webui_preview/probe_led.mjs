@@ -74,6 +74,8 @@ btn("Try it", rows()[1]).click(); await sleep(200);
 const tries = w.__mockState.ledTries || [];
 check("Try it posts the row's colour and mode for 5 s", tries.length === 1 && tries[0].r === 255 && tries[0].g === 100 && tries[0].mode === "blink_slow" && tries[0].seconds === 5, tries);
 check("the page says it is showing", !!btn("Showing for 5 s...", rows()[1]));
+await sleep(5600);
+check("Try it comes back after 5 s", !!btn("Try it", rows()[1]), rows()[1] && [...rows()[1].querySelectorAll("button")].map(b=>b.textContent));
 
 /* edit a colour: staged for Submit, unsaved chip */
 const col = $("input[type=color]", rows()[0]);
