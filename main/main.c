@@ -289,6 +289,7 @@ void app_main(void)
     /* research 2026-12-09: a Meshtastic node on the USB port (its settings,
        the mesh.* source/action and /api/mesh); AFTER event_manager_init */
     main_boot_init("mesh_link_init", mesh_link_init);
+    main_boot_init("ext_manager_init_late", ext_manager_init_late);
     main_boot_init("autopid_init", autopid_init); /* /data mounted above */
     main_boot_init("ha_webhooks_init", ha_webhooks_init); /* HA telemetry link */
     main_boot_init("data_destinations_init", data_destinations_init); /* MQTT /
@@ -525,6 +526,7 @@ void app_main(void)
        among the features: everything it powers down exists by now */
     main_sleep_wire();
     main_boot_start("sleep_manager", sleep_manager_start);
+    main_boot_start("ext_manager_late", ext_manager_start_late);
     /* dispatcher + timers; sources/actions registered at inits above */
     bool evt_ok = main_boot_start("event_manager", event_manager_start);
     bool sock_ok = main_boot_start("socket_manager", socket_manager_start);
