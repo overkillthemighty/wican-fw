@@ -939,6 +939,17 @@ CLI: `script test` | `script stop`. Stored-script CRUD on
 follow-up (v1 runs inline source, enough for the UDS terminal +
 scripting).
 
+## 6e12b. Add-ons: `addon_manager` registers its own route (2026-12-16)
+
+The runtime add-on engine: Berry add-ons installed in `/data/addons/<id>/`
+(`manifest.json` + a main file), each in its own VM on the `addon_run`
+task. `addon_manager/README.md` has the manifest, the bindings and the
+limits.
+
+| Route | Method | Behavior |
+|---|---|---|
+| `/api/addons` | GET | `{"addons":[{"id":"hello","version":"1.0.0","state":"running","reason":"","detail":"","psram":{"used":9216,"peak":11264,"cap":65536},"cpu":{"class":"low","permille":2},"crashes":0,"emits_dropped":0,"uptime_s":42}],"max":8}`: every folder of `/data/addons` the engine found, in the order it found them. `state` = `invalid` (its manifest or main file was refused; `reason` `manifest` or `load`, `detail` the sentence), `loaded`, `running`, `stopped` (`reason` `sleep`), `crashed` (`reason` `exception`, `timeout`, `cpu` or `oom`, `detail` what happened; it starts again 10 s later) or `disabled` (its third crash within 10 minutes; off until the next boot). `psram` in bytes: the VM's heap now, its peak since its last start, its cap from the manifest. `cpu.permille` = its busy share of the last 10 s. `crashes` since boot, `emits_dropped` its events over its rate (10 a second, bursts of 20) since boot, `uptime_s` since its last start (0 when not running). Without a `/data/addons` folder `addons` is empty |
+
 ## 6f. Certificates: `cert_manager` registers its own routes
 
 | Route | Method | Behavior |
@@ -1101,6 +1112,7 @@ Config strictly via `/api/settings/wifi_manager`: no bespoke config routes.
 | `/api/j1939` | `j1939` (service layer, §6e10b) | http_server_manager (private) |
 | `/api/uds/request` | `uds_manager` (service layer) | http_server_manager (private) |
 | `/api/scripts*` | `script_engine` (feature layer) | http_server_manager (private) |
+| `/api/addons` | `addon_manager` (feature layer, §6e12b, 2026-12-16): the runtime add-ons, read only | http_server_manager (private) |
 | `/ws/*` (WebSocket channels) | `websocket_manager` (service) | http_server_manager (private) |
 | `/api/autopid/dtc*` | `autopid` (feature layer, §6e4b) | http_server_manager (private) |
 | `/api/autopid/dbc*` | `autopid` (feature layer, §6e4c) | http_server_manager (private) |
