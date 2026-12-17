@@ -289,7 +289,6 @@ void app_main(void)
     /* research 2026-12-09: a Meshtastic node on the USB port (its settings,
        the mesh.* source/action and /api/mesh); AFTER event_manager_init */
     main_boot_init("mesh_link_init", mesh_link_init);
-    main_boot_init("ext_manager_init_late", ext_manager_init_late);
     main_boot_init("autopid_init", autopid_init); /* /data mounted above */
     main_boot_init("ha_webhooks_init", ha_webhooks_init); /* HA telemetry link */
     main_boot_init("data_destinations_init", data_destinations_init); /* MQTT /
@@ -387,6 +386,13 @@ void app_main(void)
        the security log, and so does what the data logger hands out or
        removes and a format of the SD card */
     main_seclog_wire();
+
+    /* the packs' late init, the runtime add-ons' among them: after every
+       component's init, so the firmware's own sources, actions, values and
+       statuses are in and a pack sees what is free and which names are
+       taken; before the settings apply pass, which checks the rules and
+       the LED table against what is registered */
+    main_boot_init("ext_manager_init_late", ext_manager_init_late);
 
     /* ---- the ONE settings apply pass, then start everything --------------- */
     main_boot_init("settings_manager_start", settings_manager_start);
