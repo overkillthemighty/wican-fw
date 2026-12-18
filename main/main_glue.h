@@ -77,3 +77,9 @@ void main_glue_wire_restart_hold(void);
  *  record by then, and before any component starts: a start that follows a
  *  restart in the middle of a flash is locked from its first frame. */
 void main_glue_wire_flash_lock(void);
+
+/** The add-ons' `logger` permission feeds data_logger's params stream
+ *  (2026-12-18): `logger.write(name, n)` of an add-on is recorded as
+ *  `<add-on id>.<name>`, under the logger's own on/off setting. Before
+ *  addon_manager starts the add-ons (its init is late in the boot). */
+void main_glue_wire_addon_logger(void);

@@ -512,6 +512,8 @@ void app_main(void)
     main_glue_wire_autopid_logger();
     /* glue: the battery voltage into the same stream (device.batt_voltage) */
     main_glue_wire_battery_logger();
+    /* glue: an add-on's logger.write() into the same stream */
+    main_glue_wire_addon_logger();
     /* the backup key (NVS) and the copies worker; AFTER the filesystem, the
        card and every component whose files it mirrors (its first sweep
        runs 20 s later) */
