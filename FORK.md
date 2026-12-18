@@ -34,6 +34,7 @@ The two code repos always go together: `volt-build` in `wican-fw` builds with `v
 - **Status providers and the Status LED page.** Offered upstream.
 - **Meshtastic over USB** (`components/mesh_link`, user guide [MESH_LINK.md](MESH_LINK.md)): authenticated commands from the mesh, telemetry over LoRa.
 - **Runtime add-ons** (`components/addon_manager`): Berry add-ons from `/data/addons`, with permissions (default deny), helpers and USB serial access. Add-ons and the Meshtastic link own the USB port the same way, one owner at a time (`usb_acm_cli`'s serial claim, CDC-ACM and CP210x alike).
+- **Recovery mode** (`components/restart_tracker`, "Recovery mode"): after one quick crash the add-ons are held, after two the rules too, and only a third parks; the park retries after 30 minutes in that mode. Off switches without the web: `restart_tracker --recovery-hold` on the console, or a file `/sd/wican_recovery` on the card. `GET /api/recovery`, `POST /api/recovery/clear`.
 - **Car-side changes:**
   - a transmit log on the SD card;
   - the OBD chip parked on a second bus;
