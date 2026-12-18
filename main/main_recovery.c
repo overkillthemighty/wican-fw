@@ -33,11 +33,22 @@ static security_log_via_t via_of(restart_tracker_source_t source)
     }
 }
 
-static void on_recovery(bool held, restart_tracker_source_t source,
-                        const char *detail)
+/* the card's probe: a slow card mounts in about a second */
+#define MAIN_RECOVERY_CARD_WAIT_MS 3000U
+
+static void on_recovery(restart_tracker_recovery_event_t event,
+                        restart_tracker_source_t source, const char *detail)
 {
-    (void)held;
     security_log_event(SECURITY_LOG_RECOVERY, via_of(source), NULL, detail);
+
+    /* a clear removes the card's file whether or not it decided this
+       start (the card may have come late): else the next start holds
+       again. SD over its own bus: no flash, any stack. */
+    if (event == RESTART_TRACKER_RECOVERY_CLEARED &&
+        external_storage_is_mounted() && remove(MAIN_RECOVERY_FILE) == 0)
+    {
+        ESP_LOGW(TAG, "%s removed", MAIN_RECOVERY_FILE);
+    }
 }
 
 void main_recovery_wire(void)
@@ -48,6 +59,14 @@ void main_recovery_wire(void)
 void main_recovery_start(bool sd_ok)
 {
     struct stat st;
+
+    /* the card's start returns before its probe: wait for the verdict (no
+       card: at once) */
+    if (sd_ok && !external_storage_wait_settled(MAIN_RECOVERY_CARD_WAIT_MS))
+    {
+        ESP_LOGW(TAG, "the card's probe took over %u ms: %s not looked for",
+                 (unsigned)MAIN_RECOVERY_CARD_WAIT_MS, MAIN_RECOVERY_FILE);
+    }
 
     if (sd_ok && external_storage_is_mounted() &&
         stat(MAIN_RECOVERY_FILE, &st) == 0)
