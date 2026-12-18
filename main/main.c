@@ -94,6 +94,7 @@
 #include "main_glue.h"
 #include "main_heap.h"
 #include "main_park.h"
+#include "main_recovery.h"
 #include "main_fw_keys.h"
 #include "main_safemode.h"
 #include "main_seclog.h"
@@ -386,6 +387,7 @@ void app_main(void)
        the security log, and so does what the data logger hands out or
        removes and a format of the SD card */
     main_seclog_wire();
+    main_recovery_wire(); /* before the decision (main_recovery_start) */
 
     /* the packs' late init, the runtime add-ons' among them: after every
        component's init, so the firmware's own sources, actions, values and
@@ -429,6 +431,9 @@ void app_main(void)
 
     bool fs_ok = main_boot_start("filesystem", filesystem_start);
     bool sd_ok = main_boot_start("external_storage", external_storage_start);
+    /* recovery mode's decision (2026-12-18): AFTER the card (its file asks
+       for it), BEFORE ext_manager's packs and the rules start */
+    main_recovery_start(sd_ok);
     /* the shared I2C bus before the three chips on it (2026-12-14): a chip
        the last reset cut off in a transfer is freed, a line held low is
        named once and latched as `i2c_bus_stuck`. The chips' starts below
