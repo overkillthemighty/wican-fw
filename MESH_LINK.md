@@ -288,8 +288,12 @@ ready**.
 ## Troubleshooting
 
 - **`state` stays `wait_port`:** the radio is not seen on USB. Try another
-  (data) cable; check **USB** in the web page. The setting "USB GPS
-  receiver" (on by default) must stay on: it runs the USB port.
+  (data) cable; check **USB** in the web page.
+- **`state` stays `off` with the link enabled:** the link could not take
+  the USB port. The ESPNetLink console setting (`console` in the
+  `usb_acm_cli` settings, off by default) must stay off: while it is on,
+  the port is that console's and the link does not start. The log says
+  why (`the USB serial port is ...`).
 - **A command gets no answer:** check `recent` in `/api/mesh`. `wrong_key`
   or `not_pki`: the key in Trusted senders does not match, or the message
   was not PKI-encrypted (both radios on 2.8.x and knowing each other's

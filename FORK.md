@@ -33,6 +33,7 @@ The two code repos always go together: `volt-build` in `wican-fw` builds with `v
 ## What this fork adds to MeatPi's firmware
 - **Status providers and the Status LED page.** Offered upstream.
 - **Meshtastic over USB** (`components/mesh_link`, user guide [MESH_LINK.md](MESH_LINK.md)): authenticated commands from the mesh, telemetry over LoRa.
+- **Runtime add-ons** (`components/addon_manager`): Berry add-ons from `/data/addons`, with permissions (default deny), helpers and USB serial access. Add-ons and the Meshtastic link own the USB port the same way, one owner at a time (`usb_acm_cli`'s serial claim, CDC-ACM and CP210x alike).
 - **Car-side changes:**
   - a transmit log on the SD card;
   - the OBD chip parked on a second bus;
