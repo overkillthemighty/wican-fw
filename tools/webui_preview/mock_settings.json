@@ -559,6 +559,15 @@
        },
        "networks": {
         "type": "string"
+       },
+       "only_car_online": {
+        "type": "boolean"
+       },
+       "only_on_change": {
+        "type": "boolean"
+       },
+       "keep_open": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -581,7 +590,10 @@
       "car_model": "",
       "retain": true,
       "full_first": true,
-      "networks": ""
+      "networks": "",
+      "only_car_online": false,
+      "only_on_change": false,
+      "keep_open": false
      }
     },
     "cli": {
@@ -917,6 +929,7 @@
    "manual_override": false,
    "cert_set": "",
    "networks": "",
+   "keep_open": true,
    "rev": "",
    "rev_sum": "",
    "cli": true
@@ -955,6 +968,9 @@
     },
     "networks": {
      "type": "string"
+    },
+    "keep_open": {
+     "type": "boolean"
     },
     "rev": {
      "type": "string"
@@ -1000,7 +1016,11 @@
    "smd_sensitivity": 0,
    "wom_threshold": 32,
    "stationary_s": 3,
-   "cli": true
+   "cli": true,
+   "live": false,
+   "live_rate": "50",
+   "gyro_range": "500",
+   "accel_range": "2"
   },
   "schema": {
    "properties": {
@@ -1030,6 +1050,36 @@
     },
     "cli": {
      "type": "boolean"
+    },
+    "live": {
+     "type": "boolean"
+    },
+    "live_rate": {
+     "type": "string",
+     "enum": [
+      "25",
+      "50",
+      "100",
+      "200"
+     ]
+    },
+    "gyro_range": {
+     "type": "string",
+     "enum": [
+      "250",
+      "500",
+      "1000",
+      "2000"
+     ]
+    },
+    "accel_range": {
+     "type": "string",
+     "enum": [
+      "2",
+      "4",
+      "8",
+      "16"
+     ]
     }
    }
   }

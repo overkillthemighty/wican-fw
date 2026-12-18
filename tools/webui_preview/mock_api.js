@@ -26,6 +26,11 @@
     { name: "cloud", type: "https", enabled: true, url: "https://telemetry.example.com/wican", period_s: 30, auth: "bearer", auth_token: "", auth_name: "", basic_username: "", basic_password: "", api_key: "", query: "src=wican", cert_set: "homeca", car_model: "", retain: true, full_first: true, networks: "HomeWiFi,Garage" },
     { name: "abrp", type: "abrp", enabled: true, url: "", period_s: 10, auth: "api_key_query", auth_token: "", auth_name: "", basic_username: "", basic_password: "", api_key: "", query: "", cert_set: "", car_model: "hyundai:ioniq5:22:77", retain: true, full_first: true, networks: "Garage" },
   ] });
+  /* "when to send" (2026-12-14): a probe's own rules for the first row, e.g. { only_car_online: true }; a row
+     without the keys is a table stored before that day (both rules off) */
+  if ((window.__mockPreset || {}).webhookKeepOpen === false) S.ha_webhooks.values.keep_open = false;
+  if ((window.__mockPreset || {}).destTable) S.data_destinations.values.destinations = window.__mockPreset.destTable;
+  if ((window.__mockPreset || {}).destRules) Object.assign(S.data_destinations.values.destinations[0], window.__mockPreset.destRules);
   ov("autopid", { enabled: true, vehicle: "Corolla 2021" });
   /* a probe's own Automate values, e.g. { custom_init: "STP53;ATSH726" } (2026-11-11) */
   if ((window.__mockPreset || {}).autopid) ov("autopid", window.__mockPreset.autopid);
@@ -47,6 +52,7 @@
   if ((window.__mockPreset || {}).logger) ov("data_logger", window.__mockPreset.logger);
   ov("vpn_manager", { enabled: true, type: "wireguard", address: "10.66.0.2", routes: "10.66.0.0/24", endpoint: "vpn.example.com", port: 51820 });
   /* a probe's VPN setting (2026-11-06): after the defaults above, which would undo it */
+  if ((window.__mockPreset || {}).imuManager) ov("imu_manager", window.__mockPreset.imuManager);
   if ((window.__mockPreset || {}).vpnManager) ov("vpn_manager", window.__mockPreset.vpnManager);
   ov("usb_host_manager", { enabled: true, role: "host" });
   /* the "gps_off" USB scene is a receiver ignored because the USB GPS receiver switch
@@ -72,6 +78,23 @@
   const now = () => Math.floor(Date.now() / 1000);
 
   /* what GET /api/sleep (and a hold) answer: the countdown counted down from the first read */
+  /* what GET /api/imu answers (2026-12-16); `tick`: a read moves a running measurement on */
+  const imuStatus = (tick) => {
+    const m = state.imu, base = { activity: "stationary", accel: m.accel === undefined ? { x: 0.018, y: -0.989, z: -0.129 } : m.accel, temp: 34.5, live: !!m.live };
+    if (!m.live) return { ...base, bump: null };
+    if (tick && m.state === "measuring" && !m.moving) {
+      m.progress = Math.min(100, m.progress + 34);
+      if (m.progress >= 100) { m.state = "level"; m.starts = 0; m.bend = false; m.time = Math.floor(Date.now() / 1000); }
+    }
+    const w = Math.sin(Date.now() / 900), known = m.state === "ready";
+    return { ...base, ts_ms: 123456, gyro: m.gyro === undefined ? { x: -1.08, y: -0.64, z: -1.38 } : m.gyro, rate: 50, accel_range: 2, gyro_range: 500,
+      level: { state: m.state, progress: m.state === "measuring" ? m.progress : 0, moving: m.state === "measuring" && !!m.moving, failed: !!m.failed,
+        starts: m.state === "level" ? m.starts : 0, bend: m.state === "level" && !!m.bend, time: m.time },
+      car: m.state === "none" || m.state === "measuring" ? null : m.car || { yaw_rate: +(9 * w).toFixed(2), accel: known ? +(0.31 * w).toFixed(3) : null,
+        corner: known ? +(0.22 * w).toFixed(3) : null, pitch: known ? 1.2 : null, roll: known ? -0.8 : null },
+      bump: { g: 0.42, axes: 4, age_s: 12 }, samples: 6000, errors: 0, late: 0,
+      streams: { websocket: { listening: false, frames: 0, samples: 0, dropped: 0 }, bluetooth: { listening: false, frames: 0, samples: 0, dropped: 0 } } };
+  };
   const sleepStatus = () => {
     const sm = (S.sleep_manager && S.sleep_manager.values) || {};
     const sp = state.sleepPending;
@@ -343,6 +366,8 @@
     tryMode: (window.__mockPreset || {}).tryMode || "apsta",
     trial: null,
     tryPosts: 0,
+    imu: { live: false, state: "none", progress: 0, moving: false, failed: false, starts: 0, bend: false, time: 0,
+           ...((window.__mockPreset || {}).imu || {}) },
     holds: 0,                 /* POST /api/sleep/hold presses this boot (three allowed) */
     holdUntil: 0,
     keepAwake: null,          /* a client's keep-awake lease: { until: ms, by } (2026-12-01) */
@@ -797,14 +822,17 @@
       missing: [{ field: "soc", parameter: "SOC" }, { field: "power", parameter: "HV_W" }, { field: "is_charging", parameter: "CHARGING" },
         { field: "is_dcfc", parameter: "CHARGING_DC" }, { field: "is_parked", parameter: "PARK_BRAKE" }], period_floor_s: 5, request_gap_ms: 2500 }),
     /* `ssid`, `networks`, `on_network`, `skipped_network` since 2026-11-08 (Active on): the mock's station is on HomeWiFi */
-    "/api/destinations": () => J({ enabled: S.data_destinations.values.enabled !== false, running: true, network: true, mqtt: true, ssid: "HomeWiFi", abrp_pacer: { gap_ms: 2500, waits: 12, waited_ms: 7400, last_request_age_s: 3 },
+    /* `car_online`, `only_car_online`, `only_on_change`, `skipped_car_silent`, `skipped_unchanged` since 2026-12-14
+       (when to send): the mock's car answers unless a probe presets carOnline false */
+    "/api/destinations": () => J({ enabled: S.data_destinations.values.enabled !== false, running: true, network: true, mqtt: true, car_online: (window.__mockPreset || {}).carOnline !== false, ssid: "HomeWiFi", abrp_pacer: { gap_ms: 2500, waits: 12, waited_ms: 7400, last_request_age_s: 3 },
       destinations: (S.data_destinations.values.destinations || []).map((d, i) => ({ name: d.name, type: d.type, enabled: d.enabled !== false, url: d.url, period_s: d.period_s, auth: d.auth,
         networks: d.networks || "", on_network: !d.networks || String(d.networks).split(",").map((s) => s.trim()).includes("HomeWiFi"),
         skipped_network: (!d.networks || String(d.networks).split(",").map((s) => s.trim()).includes("HomeWiFi")) ? 0 : 9,
+        only_car_online: !!d.only_car_online, only_on_change: !!d.only_on_change, skipped_car_silent: d.only_car_online ? 268 : 0, skipped_unchanged: d.only_on_change ? 41 : 0, keep_open: !!d.keep_open,
         has_token: i === 1, has_api_key: false, cert_set: d.cert_set, success: i === 0 ? 412 : 0, fail: i === 1 ? 3 : 0, skipped_offline: 0, consecutive_failures: i === 1 ? 3 : 0,
         backoff_s: i === 1 ? 10 : 0, next_in_s: 4, last_status: i === 1 ? 503 : (i === 0 ? 0 : 0), last_error: i === 1 ? "http=503" : "", last_error_time: i === 1 ? new Date().toISOString() : "",
         last_ok_time: i === 0 ? new Date().toISOString() : "", full_sent: i === 1 })) }),
-    "/api/webhook": () => J({ url: state.webhookUrl !== undefined ? state.webhookUrl : S.ha_webhooks.values.url, enabled: true, interval: 15, manual_override: false, data_mode: "changed", gzip: false,
+    "/api/webhook": () => J({ url: state.webhookUrl !== undefined ? state.webhookUrl : S.ha_webhooks.values.url, enabled: true, interval: 15, manual_override: false, data_mode: "changed", gzip: false, keep_open: S.ha_webhooks.values.keep_open !== false, connection: { open: true, opened: 2, reused: 510, resent: 1 },
       /* Active on (2026-11-08): the station is on HomeWiFi */
       networks: S.ha_webhooks.values.networks || "", on_network: !S.ha_webhooks.values.networks || String(S.ha_webhooks.values.networks).split(",").map((s) => s.trim()).includes("HomeWiFi"),
       status: "ok", last_post: new Date().toISOString(), retries: 0, success_count: 512, fail_count: 3, last_error: "", last_error_time: "",
@@ -955,7 +983,7 @@
       { event: "autopid.pid_failed", description: "a poll failed", keys: [{ key: "pid", type: "string" }, { key: "streak", type: "integer" }] },
       { event: "autopid.dtc", description: "a NEW trouble code appeared", keys: [{ key: "code", type: "string" }, { key: "status", type: "string" }, { key: "mil", type: "boolean" }] },
       { event: "wifi.sta", description: "the STA link came up (connected=true, ssid) or dropped", keys: [{ key: "connected", type: "boolean" }, { key: "ssid", type: "string" }] },
-      { event: "imu.bump", description: "Bump/impact detected", keys: [{ key: "axes", type: "string" }] },
+      { event: "imu.bump", description: "Bump/impact detected", keys: [{ key: "axes", type: "integer" }, { key: "g", type: "number" }] },
       { event: "imu.motion", description: "Motion state changed", keys: [{ key: "state", type: "string" }] },
       { event: "battery.threshold", description: "Voltage crossed a watch threshold", keys: [{ key: "edge", type: "string" }, { key: "volts", type: "number" }] },
       { event: "battery.low", description: "the battery stayed under the warning level of Power Saving", keys: [{ key: "volts", type: "number" }, { key: "level", type: "number" }] },
@@ -1105,6 +1133,18 @@
                             frames_rx: 0, frames_tx: 0, tx_refused: 0, reflash_seen: 0, allow_lan: false, exclusive: !!state.j2534Exclusive,
                             autopid_paused: false, phase: "2 (CAN + ISO15765 channels)" }),
     "/api/uds": () => J(state.uds),
+    /* the motion sensor (2026-12-16). state.imu (a probe's __mockPreset.imu) = what the device holds:
+       live, level state, starts, bend; a measurement moves on by a third with each read unless `moving` */
+    "/api/imu": () => J(imuStatus(true)),
+    "/api/imu/level": (full, method, body) => {
+      const m = state.imu, a = body && body.action;
+      if (!["measure", "cancel", "clear"].includes(a)) return J({ error: "action must be measure, cancel or clear" }, 400);
+      if (!m.live) return J({ error: "the live data is off (setting live)" }, 409);
+      if (a === "measure") { m.before = m.state; m.state = "measuring"; m.progress = 0; m.failed = false; }
+      else if (a === "cancel") { if (m.state === "measuring") m.state = m.before || "none"; }
+      else { m.state = "none"; m.starts = 0; m.bend = false; m.time = 0; }
+      return J(imuStatus(false));
+    },
     "/api/sleep": () => J(sleepStatus()),
     /* the keep-awake button (2026-10-06): both deadlines out to now + minutes where that is
        later, three times per boot; 409 when nothing counts or the three are used */
@@ -1798,6 +1838,22 @@
     if (path.endsWith("/vehicle_profiles.json") && Array.isArray((window.__mockPreset || {}).profiles)) return J({ cars: window.__mockPreset.profiles });
     /* the Leaf ZE1 (2018-) heads the list (2026-10-27): the first published profile with passive CAN filters, two of its PIDs, its three filters as published */
     if (path.endsWith("/vehicle_profiles.json")) return J({"cars": [{"car_model": "Nissan: Leaf ZE1 (2018-)", "init": "ATSP6;ATST96;ATFCSH79B;ATFCSD300000;ATFCSM1;", "pids": [{"pid": "21018", "parameters": [{"name": "SOC", "expression": "[B39:B41]/10000", "unit": "%", "class": "battery"}, {"name": "HV_V", "expression": "[B22:B23]/100", "unit": "V", "class": "voltage"}, {"name": "HV_A", "expression": "[S4:S7]/1024", "unit": "A", "class": "current"}, {"name": "LV_V", "expression": "B11*0.08", "unit": "V", "class": "voltage"}, {"name": "BATT_CAPACITY", "expression": "[B36:B38]/10000", "unit": "Ah", "class": "none"}]}, {"pid": "2161", "parameters": [{"name": "SOH", "expression": "[B6:B7]/100", "unit": "%", "class": "none"}]}], "filters": [{"frame_id": "0x284", "monitor_ms": 500, "parameters": [{"name": "SPEED", "expression": "[B4:B5]/98", "unit": "km/h", "class": "speed"}]}, {"frame_id": "0x1DA", "monitor_ms": 500, "parameters": [{"name": "DM_F_RPM", "expression": "[S4:S5]/2", "unit": "rpm", "class": "none", "min": "-10100", "max": "10100"}]}, {"frame_id": "0x5C5", "monitor_ms": 500, "parameters": [{"name": "ODOMETER", "expression": "[B1:B3]", "class": "distance", "unit": "km", "min": "0"}]}]}, {"car_model": "AAA: Generic", "init": "ATSP6;", "pids": [{"pid": "010C1", "parameters": [{"name": "EngineRPM", "expression": "[B3:B4]*0.25", "unit": "RPM", "class": "frequency"}]}, {"pid": "010D1", "parameters": [{"name": "VehicleSpeed", "expression": "B3", "unit": "km/h", "class": "speed"}]}, {"pid": "01051", "parameters": [{"name": "Coolant", "expression": "B3-40", "unit": "°C", "class": "temperature"}]}, {"pid": "012F1", "parameters": [{"name": "FuelLevel", "expression": "B3/2.55", "unit": "%", "class": "none"}]}, {"pid": "010F1", "parameters": [{"name": "IntakeAirTemp", "expression": "B3-40", "unit": "°C", "class": "temperature"}]}, {"pid": "01111", "parameters": [{"name": "Throttle", "expression": "B3/2.55", "unit": "%", "class": "none"}]}, {"pid": "01101", "parameters": [{"name": "MAF", "expression": "[B3:B4]*0.01", "unit": "g/s", "class": "none"}]}, {"pid": "010A1", "parameters": [{"name": "FuelPressure", "expression": "B3*3", "unit": "kPa", "class": "pressure"}]}, {"pid": "01061", "parameters": [{"name": "ShortTermFuelTrim", "expression": "(B3/1.28)-100", "unit": "%", "class": "none"}]}, {"pid": "01A61", "parameters": [{"name": "Odometer", "expression": "[B3:B6]", "unit": "km", "class": "distance"}]}]}, {"car_model": "Hyundai: Ioniq2017", "init": "ATSP6;ATSH7E4;ATST96;", "pids": [{"pid": "21057", "parameters": [{"name": "SOC_DISPLAY", "expression": "B39/2", "unit": "%", "class": "battery"}, {"name": "SOH", "expression": "[B33:B34]/10", "unit": "%", "class": ""}]}, {"pid": "2101", "parameters": [{"name": "SOC_BMS", "expression": "B09/2", "unit": "%", "class": "battery"}, {"name": "Charger_Connected", "expression": "B14:5", "unit": "", "class": ""}, {"name": "Charging", "expression": "B14:7", "unit": "", "class": ""}, {"name": "HV_Charger_Connected", "expression": "B14:6", "unit": "", "class": ""}]}]}, {"car_model": "Kia/Hyundai: Niro/Soul/Kona", "init": "ATST96;", "pids": [{"pid_init": "ATSH7E4;", "pid": "2201019", "parameters": [{"name": "SOC_BMS", "expression": "B10/2", "unit": "%", "class": "battery"}, {"name": "Max_REGEN", "expression": "[B11:B12]/100", "unit": "kW", "class": "power"}, {"name": "Max_Power", "expression": "[B13:B14]/100", "unit": "kW", "class": "power"}, {"name": "Batt_Current", "expression": "(65536-([B17:B18]))/10", "unit": "A", "class": "current"}, {"name": "HV_Volts", "expression": "[B19:B20]/10", "unit": "V", "class": "voltage"}, {"name": "HV_Power", "expression": "([B19:B20]/10)*((65536-([B17:B18]))/10)", "unit": "W", "class": "power"}, {"name": "Batt_MaxT", "expression": "B21", "unit": "°C", "class": "temperature"}, {"name": "Batt_MinT", "expression": "B22", "unit": "°C", "class": "temperature"}, {"name": "Batt_Temp_1", "expression": "B23", "unit": "°C", "class": "temperature"}, {"name": "Batt_Temp_2", "expression": "B25", "unit": "°C", "class": "temperature"}, {"name": "Batt_Temp_3", "expression": "B26", "unit": "°C", "class": "temperature"}, {"name": "Batt_Temp_4", "expression": "B27", "unit": "°C", "class": "temperature"}, {"name": "Batt_InletT", "expression": "B30", "unit": "°C", "class": "temperature"}, {"name": "Max_Cell_V", "expression": "B31/50", "unit": "V", "class": "voltage"}, {"name": "Max_Cell_V_No", "expression": "B33", "unit": "none", "class": "none"}, {"name": "Min_Cell_V", "expression": "B34/50", "unit": "V", "class": "voltage"}, {"name": "Min_Cell_V_No", "expression": "B35", "unit": "none", "class": "none"}, {"name": "Aux_Batt_Volts", "expression": "B38*0.1", "unit": "V", "class": "voltage"}]}, {"pid_init": "ATSH7E4;", "pid": "2201057", "parameters": [{"name": "SOH", "expression": "[B34:B35]/10", "unit": "%", "class": "battery"}, {"name": "SOC_D", "expression": "B41/2", "unit": "%", "class": "battery"}, {"name": "Min_Cell_Det_No", "expression": "B39", "unit": "none", "class": "none"}, {"name": "Max_Cell_Det_No", "expression": "B36", "unit": "none", "class": "none"}, {"name": "Min_Cell_Det", "expression": "[B37:B38]/10", "unit": "%", "class": "battery"}]}, {"pid_init": "ATSH7E2;", "pid": "21014", "parameters": [{"name": "GearSelector_Raw", "expression": "B10", "unit": "none", "class": "none"}, {"name": "Speed_Vehicle", "expression": "[B19:B20]/100", "unit": "%", "class": "battery"}, {"name": "Car_Ready", "expression": "B26:3", "unit": "none", "class": "none"}, {"name": "Car_ParkBreak", "expression": "B26:5", "unit": "none", "class": "none"}]}]}]});
+    /* the public list's parameter names (2026-12-15, the Share dialog): the names' shape and
+       the entries used here are the published ones, not all 346 of them. A probe serves its
+       own with __mockPreset.params, and null there = a browser without the internet */
+    if (path.endsWith("/.vehicle_profiles/params.json")) {
+      const own = (window.__mockPreset || {}).params;
+      if (own === null) throw new TypeError("Failed to fetch");
+      if (own) return J(own);
+      const e = (description, unit, cls, min, max) => ({ description, settings: { unit, class: cls, ...(min != null ? { min } : {}), ...(max != null ? { max } : {}) } });
+      const o = { HV_A: e("High Voltage Current", "A", "current"), HV_AH_CHARGED: e("Cumulative Charge Current", "Ah", "none", "0", "1000000"), HV_C_DIFF: e("Battery Cell Voltage Deviation", "V", "battery", "0", "4") };
+      for (let i = 1; i <= 192; i++) { const n = String(i).padStart(3, "0"); o["HV_C_V_" + n] = e("Cell Voltage " + n, "V", "battery", "0", "10"); }
+      Object.assign(o, { HV_C_V_MAX: e("HV Battery Highest cell voltage", "V", "voltage"), HV_C_V_MIN: e("HV Battery Lowest cell voltage", "V", "voltage") });
+      for (let i = 1; i <= 35; i++) o["HV_T_" + i] = e("HV Battery Temperature " + i, "\u00b0C", "temperature");
+      Object.assign(o, { HV_V: e("High Voltage Voltage", "V", "voltage"), HV_W: e("High Voltage Power in watts", "W", "power"), KWH_CHARGED: e("Total kWh Charged (Cumulative Energy Charged)", "kWh", "energy", "0", "1000000"), LV_V: e("12V Battery Voltage", "V", "voltage"),
+        SOC: e("State Of Charge", "%", "battery", "0", "100"), SOH: e("EV Battery State of Health", "%", "none", "0", "105"), SPEED: e("Vehicle Speed", "km/h", "speed") });
+      return J(o);
+    }
     /* the release notes on the release server (2026-11-02): the page fetches the
        snapshot's notes_url itself; the shim answers any notes file under that tree */
     if (path.startsWith("/meatpiHQ/meatpi-devices/main/") && path.endsWith(".md")) return T(FW_NOTES);

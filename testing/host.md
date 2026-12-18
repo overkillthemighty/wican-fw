@@ -10,6 +10,43 @@ Host **unit** suites (`components/*/host_test`, 526 tests across 44 components a
 
 **Pi offline:** `bash tools/testbench/host_gcc_wsl.sh <vpn_manager|config_backup>` from WSL compiles that PURE suite with the system gcc + Unity under ASan/UBSan (no IDF build; 2026-10-16, issues #985 to #989: `vpn_manager` 11, `config_backup` 24; add a case per IDF-free suite)
 
+**2026-12-16, a connection that stays open between two pushes (GitHub issue 1042): `host http_client_manager` PASS, 17 tests (8 new), `host ha_webhooks` PASS, 17 tests (6 new), `host data_destinations` PASS, 33 tests (4 new)**
+(`test-reports/2026-12-16_2328_host_http_client_manager.md`, `2026-12-17_0053_host_ha_webhooks.md`,
+`2026-12-16_2235_host_data_destinations.md`). New in `http_client_manager` (`test_keep.c`): which request a held connection is for, when it
+may be used and when it is held, the pause after two dead ones and where it counts, the times, whether the server keeps it. In
+`ha_webhooks` (`test_pace.c`): when the next push goes out, with and without such a connection, after a slow
+push, asked for early, with the interval changed while one runs. In `data_destinations` (`test_keep.c`): which rows get one, where their period counts
+from. The device half: [keepopen.md](keepopen.md).
+**2026-12-17, the same over LTE: `host http_client_manager` PASS, 19 tests (2 new), `host ha_webhooks` PASS, 17**
+(`test-reports/2026-12-17_1123_host_http_client_manager.md`, `2026-12-17_1124_host_ha_webhooks.md`). New: how long a
+far end may stay silent where a reply takes a second, and the pause that grows only while connections keep dying.
+
+**2026-12-16 10:17 to 10:19, the motion sensor's live data (a user's request for the gyro and a fast stream), uncommitted: `host imu_manager` PASS, 67 tests (36 new), `host websocket_manager` PASS, 10 tests (1 new), `host ble_manager` PASS, 36 tests (none new)**
+(`test-reports/2026-12-16_1019_host_imu_manager.md`, `2026-12-16_1018_host_websocket_manager.md`,
+`2026-12-16_1018_host_ble_manager.md`). New in `imu_manager`: rest, level, forward and the car's values
+against a simulated car (`test_car.c`, 29), the frames byte for byte (`test_frame.c`, 7). New in
+`websocket_manager`: the channel `ws_imu` appended to a stored version 2 object. The first run at 10:17
+did not link (`sqrtf` and its like): the linux target wants the maths library named in the test's
+`CMakeLists.txt`, the gcc run in WSL names it by itself.
+
+**2026-12-16 10:54 and 14:17, two faults the live data brought to light: `host ble_manager` PASS, 37 tests (1 new), `host flash_jobs` PASS, 11 tests (1 new)**
+(`test-reports/2026-12-16_1054_host_ble_manager.md`, `2026-12-16_1417_host_flash_jobs.md`). New:
+`test_channels_go_into_the_table_by_uuid` (a channel that starts early does not move the others, [blehttp.md](blehttp.md))
+and `test_every_job_runs_one_above_its_own_caller` (the flash worker's priority goes down again, [bleimu.md](bleimu.md)).
+
+**2026-12-15 13:25, `.\test.ps1 host data_logger`: PASS, 64 tests (5 new)**
+(`test-reports/2026-12-15_1325_host_data_logger.md`), the export route's file list (a user's Store and
+forward that stopped after a few days; the device half is the stage `logexport`). New, all in
+`test_export.c`: the files a request lists start at the request (a cursor's file, a moment in time's
+file, the oldest when nothing is asked) and the list says when the card holds newer ones; the list is
+the same whatever order the folder hands the files over in; a walk over 500 files with 64 a request
+reaches every file once, in 8 requests; the edges (exactly as many files as the list holds, one more,
+an empty card, a moment in time with a full list behind its file, a list without room); one answered
+request as the JSON of `export.recent[]`, with its longest form (239 characters)
+fitting `DL_EXPORT_READ_JSON_MAX`. The first run of the day (13:17, 1 failure) was that last case
+against a buffer of 200 bytes: the longest entry did not fit what the callers gave it, and they now
+share the constant.
+
 **2026-12-11 09:21 to 09:25, six suites on the sources that go into the commits: components pull requests 19, 20 and 22 (overkillthemighty) merged with our part on top, and the two parts built from pull request 21 (the while rules on a group, the car's-bus filters read by the CAN interface; the pull request itself is not merged), uncommitted: all PASS.**
 `host event_manager`: 47 tests (`test-reports/2026-12-11_0922_host_event_manager.md`; 40 before, 4 from pull request 21's `test_hold.c`, 3 new of ours: the rule of GitHub issue #1048 with its own trigger `autopid.param` let go for an old value and taken up again when the value is back as it was, not taken up after an undo its value asked for, and one event's "no" that a good live value outlives). With the pull request's own two lines put back in `event_manager_eval.c` (on the Pi's copy only, 03:45 that night) those three failed: red before, green after.
 `host autopid`: 247 tests (`test-reports/2026-12-11_0921_host_autopid.md`; 221 before, 15 of pull request 22 (`test_dtc_db_find.c`, `test_dtc_db_split.c`, `test_dtc_db_lb.c`), 4 from pull request 21 (the three cases of `test_hs.c`: which filters the CAN interface feeds, nothing to feed, when a frame is evaluated; and the holds on a group), 1 new of ours on that part (`test_chip_quiet`: when the chip has nothing to ask, and whether that is for a group that is off), 6 new of ours in `test_dtc_db_names.c`: a database's name, a folder entry taken, left or too large, the 5 characters a code is keyed on, eight card names pushing a flash name out of the listing, how long looked-up descriptions hold, a query value decoded). The listing test first failed against the pull request's way of taking a card's entries out of a half-done listing: a flash database fell out with them. The listing is now put back as it stood with the flash folder alone.
