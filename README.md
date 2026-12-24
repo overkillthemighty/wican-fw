@@ -1,117 +1,84 @@
-> **This is the `volt-build` fork** of MeatPi's WiCAN firmware, not the official one. See [FORK.md](FORK.md) for what lives where (three repositories), what the fork adds, and how its signed updates work.
+# WiCAN firmware, `volt-build` fork
 
-<img src="https://github.com/slimelec/ollie-hw/blob/master/images/mpi_logo.png" width=300>
+This is an unofficial fork of [MeatPi's WiCAN firmware](https://github.com/meatpiHQ/wican-fw) for the **WiCAN PRO**. It is MeatPi's v6 firmware with extra features, built and tested for one owner's car (a 2012 Chevrolet Volt) and published so others can use it or borrow from it.
 
-[www.meatpi.com](https://www.meatpi.com)
----
-# [Documentation](https://meatpihq.github.io/wican-fw/) | [Firmware updates](https://github.com/meatpiHQ/wican-fw/releases/) | [Discord server](https://discord.com/invite/2hpHVDmyfw)
+**It is not supported by MeatPi.** Please don't take questions about this fork to MeatPi; [open an issue here](https://github.com/overkillthemighty/wican-fw/issues) instead. For the device itself, its standard features and MeatPi's own releases, see:
 
-## Order on [**Mouser**](https://www.mouser.com/c/?m=MeatPi) or [**Crowd Supply!**](https://www.crowdsupply.com/meatpi-electronics)
+- [MeatPi's wican-fw repository](https://github.com/meatpiHQ/wican-fw) and its [documentation](https://meatpihq.github.io/wican-fw/)
+- [MeatPi's Discord server](https://discord.com/invite/2hpHVDmyfw)
 
----
+## Is it for you?
 
-# WiCAN PRO 4G Module
+Use it if you have a WiCAN PRO, you don't mind test builds, and you want one of the features below. Stay on MeatPi's firmware if you want a device that just works: fork builds come out often, are tested mostly on one car, and can have rough edges.
 
-### ESPNetLink is an LTE and GPS module that provides IoT connectivity and real-time vehicle tracking for your WiCAN PRO adapter. To support this project, please subscribe for updates [**Crowd Supply!**](https://www.crowdsupply.com/meatpi-electronics/espnetlink)
+Fork features that are useful to everyone are offered to MeatPi as pull requests. They reach the official firmware if MeatPi accepts them.
 
-![image](https://github.com/user-attachments/assets/5314bd88-768f-4e8c-8eea-dd2ed4649283)
+## What it adds
 
-# WiCAN PRO
+Everything in MeatPi's v6 firmware works as before. On top of that:
 
-### Ongoing crowdfunding campaign for a new product in development! If you would like to support this project, please subscribe for updates on [**Crowd Supply!**](https://www.crowdsupply.com/meatpi-electronics/wican-pro)
+### Add-ons
+- **Small programs you install on the device.** An add-on is a Berry script with a manifest, in its own folder under `/data/addons/`. It can react to events, provide actions for your rules, and read and publish values.
+- **Nothing is allowed unless the add-on asks for it.** Its manifest lists the permissions it needs, for example writing to the data logger or to its own folder on the SD card. Passwords and other secrets are never readable.
+- **An Add-ons page** in the web interface lists what is installed. From there you can:
+  - uninstall an add-on, and choose whether to keep its settings for later or delete them;
+  - disable an add-on without uninstalling it, and enable it again later;
+  - delete settings left behind by an add-on you removed.
+- **An add-on that keeps crashing is switched off by itself.** After 3 crashes in a row it is disabled, and the page shows why. The number is a setting.
 
-![image](https://github.com/meatpiHQ/wican-fw/assets/94690098/1648a50f-d5a4-40fc-9794-78b8b57ccc0d)
+### Safer recovery
+- **Recovery mode.** If the device crashes soon after starting, it holds the add-ons at the next start. After a second crash it holds your rules too. Only a third crash parks it asleep, and it tries again after 30 minutes.
+- **Ways out without the web page:** clear recovery mode from the console, or put a file named `wican_recovery` on the SD card.
+- **One broken rule no longer wipes your rules.** If a rule names something that is gone (an add-on you removed, say), that rule loads switched off with the reason shown, and the rest keep working.
 
+### Status LED
+- **A Status LED page** to choose what the LED shows (connected, ready, a pairing window and more), each with its own colour and brightness.
 
-# WiCAN
+### Home Assistant
+- **Values that disappear show as unknown**, instead of keeping their last number forever.
+- **Each push says whether it is complete**, so Home Assistant can tell a value that is gone from one that did not change. This needs a matching update of the WiCAN integration for Home Assistant, which is on its way.
 
-![65465](https://github.com/meatpiHQ/wican-fw/assets/94690098/537b5062-cb8a-485f-9354-6c351d08aa49)
+### Scripts and the car
+- **Scripts can publish named values**, with a unit and an expiry time. They appear in Home Assistant, in rules and in the data logger like any other value.
+- **A transmit log** on the SD card records every frame the device sends to the car, so you can check afterwards exactly what was sent and when.
+- **Sending frames to the car can wait for the answer:** `can.send` can listen on a bus for up to 5 seconds after the last frame and report what came back.
 
-## WiCAN-USB Pinout
+### Meshtastic (experimental)
+- **Control and telemetry over LoRa** when the car has no Wi-Fi, through a stock Meshtastic radio plugged into the WiCAN's USB port. Commands are authenticated, and a Home Assistant blueprint turns the telemetry into sensors.
+- It is research-grade. Read [MESH_LINK.md](MESH_LINK.md) before relying on it for anything that moves a car.
 
-<p align="center">
-<img src="https://user-images.githubusercontent.com/94690098/218081136-fc3da520-1851-497e-90dc-ccc5d6543f1f.png" >
-</p>
+## Installing
 
-### *** To activate the 120R termination resistor, simply connect the TR pin to CANH. The other end of the termination resistor is connected to CANL internally.
+You need a WiCAN PRO running MeatPi's v6 firmware.
 
+The first fork release is installed once by hand, because MeatPi's firmware does not know the fork's signing key. After that, the device updates itself from the fork.
 
-## WiCAN-OBD2 Pinout
+1. Download the newest `wican-fw_obd_pro_v<version>.bin` from this fork's [releases](https://github.com/overkillthemighty/wican-fw/releases).
+2. In the WiCAN's web interface, open **System → Firmware update**, select **Show advanced** and switch **Developer mode** on. It lets the device install a file that MeatPi did not sign.
+3. Install the downloaded file with the manual update on the same page.
+4. When the device has restarted, open **System → Firmware update** again, select **Show advanced**, and:
+   - set **Release list address** to `https://raw.githubusercontent.com/overkillthemighty/meatpi-devices/main/`;
+   - set **Release channel** to **Alfa** (fork releases are only published there);
+   - switch **Developer mode** off.
+5. Save. From now on the device offers fork releases like any other update, and installs only releases signed by MeatPi or by the fork.
 
-<p align="center">
-<img src="https://user-images.githubusercontent.com/94690098/182854687-911bae04-9bdd-4947-8363-e088e278b3b8.png" >
-</p>
+### Going back to MeatPi's firmware
 
----
-## [webCAN](http://webcan.meatpi.com/) Coming soon!
+On **System → Firmware update** (Show advanced), set **Release list address** back to `https://raw.githubusercontent.com/meatpiHQ/meatpi-devices/main/`, choose the channel you want, save, and install an official release. The fork trusts MeatPi's signing key, so no extra step is needed.
 
-- [Important Notes](#important-notes)
-- [API](#api)
-- [Build](#build)
-- [Description](#description)
-- [ELM327 OBD2 Protocol](#elm327-obd2-protocol)
-- [J2534 PassThru Driver](#j2534-passthru-driver)
-- [Firmware Update](https://meatpihq.github.io/wican-fw/config/firmware-update)
-  - [OTA](https://meatpihq.github.io/wican-fw/config/firmware-update)
-  - [USB Flash](https://meatpihq.github.io/wican-fw/config/firmware-update)
+MeatPi's firmware ignores the settings of fork-only features (add-ons, the Status LED page, Meshtastic).
 
-# **Important Notes**:
+## Versions
 
-- The OBD2 adapter is not designed to powered of the USB connecter. The USB connector can power the adapter to flash custom firmware or hardreset the deivce and can also be used for debuging.
-- It is highly recommanded to turn OFF the BLE if not used. Otherwise it might affect the preformance.
-- When the BLE is connected, the device configuration access point will be disabled i.e you won't be able to configure the device unless you disconnect the BLE, by turning off the BLE on your phone or device.
-- If AP+Station mode is enabled, only use station IP to communicate with the device and AP must be used for configuration only.
-  
-# **J2534 PassThru Driver**
+A fork version is MeatPi's version followed by a two-digit fork build number. For example, `6.0.0-beta.1909` is MeatPi's `6.0.0-beta.19` with fork build 09. Every release has notes in [release-notes/](release-notes/).
 
-WiCAN PRO can act as an SAE J2534-1 PassThru interface for Windows diagnostic and reflash tools, over USB or WiFi. The Windows driver installer is in [drivers/j2534](drivers/j2534/) (see its README for setup) and is also attached to each firmware release.
+## More detail
 
-# **API**
-[API Documentation](https://drive.google.com/drive/folders/1qJelUAHGrn_YbNIP0Jk_KmNENG-hKbtl?usp=sharing)
+- [FORK.md](FORK.md): repositories, branches, signing and building, for developers.
+- [MESH_LINK.md](MESH_LINK.md): the Meshtastic link.
+- [components/HTTP_API.md](components/HTTP_API.md): the web API, including the fork's additions.
+- [TESTING.md](TESTING.md): how the firmware is tested.
 
-[Programing examples](https://github.com/meatpiHQ/programming_examples/tree/master/CAN)
+## License
 
-# **Build**:
-
-1. Install ESP-IDF >= v5.1.
-2. Clone project.
-3. Open project and build.
-
-# **Description**:
-
-WiCAN is a powerful ESP32-C3-based CAN adapter for car hacking and general CAN-bus development. It is available in two form factors, OBD-II and standard USB-CAN. The original firmware can use Wi-Fi or BLE to interface directly with RealDash, which allows you to create your own custom dashboards with stunning graphics. It is available for Android, iOS, and Windows 10. WiCAN connects to your existing Wi-Fi network and any device on that network, where it allows you to configure Wi-Fi and CAN settings through a built-in web interface. Both versions have a power-saving mode that detects when the voltage drops under 13 V or some other preset value. When this power-saving mode is engaged, WiCAN is capable of entering sleep mode, which drops current consumption below 1 mA.
-
-WiCAN is a simple, ready-to-use solution for CAN-bus development and hacking. It accelerates development by providing vehicle-diagnostic APIs and libraries in various languages and for various operating systems. WiCAN works with a large array of pre-existing vehicle-diagnostic libraries, including RealDash, SavvyCAN, BUSmaster, python-can/SocketCA, and more. APIs are also available for LabView, C#, VB.Net, Delphi, and Python in case you’re writing your own software.
-
-# WiCAN-OBD
-![image](https://user-images.githubusercontent.com/94690098/231444160-08842087-55ad-4165-8291-b379da63aeeb.png)
-
-WiCAN-OBD will be of great interest to car enthusiasts and tinkers who want to modernize or customize the head-unit displays in their cars using RealDash. Check out some examples of the available graphic interfaces, which are supported by a robust collection of Manuals & Tutorials to get you started with RealDash.
-
-Another great feature of WiCAN-OBD is its MQTT battery alerts. It can monitor your battery voltage and send an alert if that voltage drops under a set threshold. This feature is especially important for users who own multiple cars they do not use regularly.
-
-# WiCAN-USB
-![image](https://user-images.githubusercontent.com/94690098/231443956-fbf2de46-ef19-4ba5-83b1-6058ab123f56.png)
-
-WiCAN-USB can be powered through USB or through a screw-terminal connector. The hardware and firmware is almost identical to WiCAN-OBD, but with an extended voltage range up to 36 V. Many of the projects we work on involve 12 V or 24 V trucks, and WiCAN-USB comes in handy when we need to monitor those trucks remotely, from the comfort of our desks, by configuring them to connect to Wi-Fi. And, thanks to its low cost, we don’t need to worry about breaking or losing it the WiCAN-USB device itself.
-
-WiCAN-USB can also be used as a USB-to-CAN adapter when Wi-Fi connectivity is not available or when a hardwired connection is needed.
-
-
-## [**Programming Examples**](https://github.com/meatpiHQ/programming_examples/tree/master/CAN)
-
-### **Features and Specifications**:
-
-- Supports CAN2.0A/B up to 1Mbits.
-- Works with Realdash, based on "realdash 66"
-- Supports SocketCAN and works with BUSMaster
-- Supports TCP and UDP
-- WiFi can be used in AP and station mode
-- WiFi and CAN configured using web interface.
-- Diode protection for the USB port
-
-![Modes](https://user-images.githubusercontent.com/94690098/222961571-bd137341-808a-4f0a-9528-789fe24d640e.png "Connection Mode")
-
----
-
-© 2024 MeatPi Electronics | www.meatpi.com | PO Box 5005 Clayton, VIC 3168, Australia
+The same as MeatPi's firmware: see [LICENSE](LICENSE).
