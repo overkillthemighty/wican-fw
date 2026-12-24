@@ -117,7 +117,7 @@ PI_ROOT = "/home/meatpi/wican-http/fw"
 SHIPPED_BASE = "https://raw.githubusercontent.com/meatpiHQ/meatpi-devices/main/"
 SETTINGS_KEYS = ("enabled", "channel", "check_interval_h", "base_url", "cert_set", "developer_mode")
 SECTOR = fw_sign.SECTOR
-WHY = {"none": "this firmware is not signed", "unknown_key": "this firmware is not signed by MeatPi",
+WHY = {"none": "this firmware is not signed", "unknown_key": "this firmware is not signed by a key this device trusts",
        "damaged": "this firmware's signature is not valid"}
 MS = re.compile(r"(\d+) ms\)")
 

@@ -44,9 +44,9 @@ way. Everything else is in the WiCAN firmware.
    notes.
 2. Open the WiCAN's web page and go to **System → Firmware**.
 3. In the update settings, switch on **Developer mode**. Official MeatPi
-   firmware only installs files MeatPi signed; this build is not signed by
-   MeatPi, so without Developer mode it is refused with "this firmware is
-   not signed by MeatPi".
+   firmware only installs files signed with a key it trusts; this build is
+   not signed with one, so without Developer mode it is refused with "this
+   firmware is not signed by a key this device trusts".
 4. Under the manual update, pick the `.bin` file and install it. The
    WiCAN restarts; your settings are kept.
 5. Check **About** (or `GET /api/status`): the version ends in
@@ -208,7 +208,7 @@ back later. The easy way is a code:
 - Asking again while a code is still valid sends the same code again.
 - After 3 wrong codes in a row, codes are switched off for that radio for
   10 minutes (longer if it keeps happening); the car tells you once
-  (`codes locked for 10 min ...`). Commands with the Unix time still work
+  (`too many wrong codes: codes are locked for 10 min ...`). Commands with the Unix time still work
   then, and one of them ends the lockout.
 - The car answers at most once every 20 seconds per radio, so wait a
   moment if you get no reply.
@@ -218,7 +218,7 @@ Unix time (seconds since 1970), e.g. `lock 1796946060`. It is accepted only
 within 3 minutes of the car's clock, and only once. This is the form for
 automations (Home Assistant).
 
-A refused command gets a short reason (`LOCK refused: unknown_cmd`), except
+A refused command gets a short reason (`LOCK refused: no such command`), except
 when it was too old or a replay; messages from radios that are not trusted
 are ignored silently.
 

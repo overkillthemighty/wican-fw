@@ -730,7 +730,7 @@
   const otaPreset = () => (window.__mockPreset || {}).ota || {};
   const otaUnsignedOk = () => !otaPreset().signing || otaPreset().developer === true;
   state.otaUploads = [];
-  const OTA_WHY = { none: "this firmware is not signed", unknown_key: "this firmware is not signed by MeatPi",
+  const OTA_WHY = { none: "this firmware is not signed", unknown_key: "this firmware is not signed by a key this device trusts",
     damaged: "this firmware's signature is not valid" };
 
   const FIXED = {
