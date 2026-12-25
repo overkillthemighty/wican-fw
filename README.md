@@ -24,7 +24,7 @@ Everything in MeatPi's v6 firmware works as before. On top of that:
   - uninstall an add-on, and choose whether to keep its settings for later or delete them;
   - disable an add-on without uninstalling it, and enable it again later;
   - delete settings left behind by an add-on you removed.
-- **An add-on that keeps crashing is switched off by itself.** After 3 crashes in a row it is disabled, and the page shows why. The number is a setting.
+- **An add-on that keeps crashing is switched off by itself.** After 3 crashes in a row it is disabled, and the Add-ons page shows why. To change how many crashes it takes, or to turn this off, go to **All Settings > Add-ons** and set **Disable an add-on after this many crashes in a row** (0 = never).
 
 ### Safer recovery
 - **Recovery mode.** If the device crashes soon after starting, it holds the add-ons at the next start. After a second crash it holds your rules too. Only a third crash parks it asleep, and it tries again after 30 minutes.
@@ -40,7 +40,7 @@ Everything in MeatPi's v6 firmware works as before. On top of that:
 
 ### Scripts and the car
 - **Scripts can publish named values**, with a unit and an expiry time. They appear in Home Assistant, in rules and in the data logger like any other value.
-- **A transmit log** on the SD card records every frame the device sends to the car, so you can check afterwards exactly what was sent and when.
+- **A transmit log** on the SD card records every frame the device sends to the car, so you can check afterwards exactly what was sent and when. It does not grow forever: each start of the device begins a new set of files in `/sd/txlog/`, a new file starts every 768 KB, and the oldest files are deleted once there are more than 60, so it never takes more than about 45 MB of the card.
 - **Sending frames to the car can wait for the answer:** `can.send` can listen on a bus for up to 5 seconds after the last frame and report what came back.
 
 ### Meshtastic (experimental)
