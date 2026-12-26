@@ -144,13 +144,14 @@ description; the important ones:
 | Send telemetry to | the name of your Home Assistant radio, e.g. `ha` |
 
 **Where to get a radio's key:** in the Meshtastic app connected to that
-radio, open **Security** and copy the **Public Key**. Paste it into **key**
-as it is (since 6.0.0-beta.1914; earlier builds need it as 64 hex digits).
-The radio's node id is shown in the app too.
+radio, open **Security**, copy the **Public Key** and paste it into **key**
+as it is. The app also shows the radio's node id, which goes in **node**.
+(Builds before 6.0.0-beta.1914 need the key as 64 hex digits.)
 
-Or send the car's radio a direct message from that radio (anything, e.g.
-`HELP`), then open `http://<wican>/api/mesh`. Under `recent` you see each
-sender's node id and its `key` in hex. Either form works.
+Another way: send the car's radio any direct message from that radio (for
+example `HELP`), then open `http://<wican>/api/mesh`. Under `recent`, each
+sender's node id and its `key` in hex are listed. You can paste that hex
+key as it is.
 
 Save, then restart the WiCAN (the settings apply at restart).
 
