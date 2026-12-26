@@ -15,7 +15,7 @@
 # land in test-reports\logs\<run>\ (gitignored).
 #
 param(
-    [Parameter(Mandatory = $true, Position = 0)][ValidateSet('check', 'host', 'target', 'hil', 'live', 'perf', 'usbeth', 'espnetlink', 'blesec', 'blehttp', 'blej2534', 'blej2534dll', 'blecanraw', 'bleoverload', 'blephy', 'blethru', 'bleram', 'sleep', 'sleepmatrix', 'conserve', 'autobaud', 'profilee2e', 'slcan', 'canmax', 'mqttbatch', 'mqttstatus', 'sleepapi', 'flashlock', 'canbusoff', 'logtail', 'usbobd', 'httpauth', 'firstpw', 'factory', 'fullreset', 'fwsign', 'seclog', 'routes', 'reach', 'https', 'nesting', 'uploadconfirm', 'j2534auto', 'j2534std', 'j2534vbat', 'j2534vpw', 'j2534tp20', 'j2534fc', 'j2534session', 'j2534ext', 'multibus', 'cansend', 'groupdefault', 'contactonce', 'twoecus', 'longreply', 'appchip', 'udsconsole', 'kline', 'precan', 'wwh', 'eutruck', 'j1939', 'crashnote', 'vpnpause', 'vpnroutes', 'wgcycle', 'tspublic', 'tlschain', 'tlsbyip', 'pushfail', 'tlsout', 'rulepost', 'pushreply', 'habackfill', 'hadrive', 'hapassword', 'hatls', 'hasleep', 'garage', 'espnleasy', 'espnlapn', 'usbgps', 'cargps', 'dtcdb', 'grouprules', 'usbdetach', 'abrp', 'backup', 'fwupdate', 'espnlota', 'logclock', 'lognames', 'logburst', 'logsleep', 'logrestart', 'sleepclock', 'sleepalert', 'sleeprules', 'logdbfile', 'sdformat', 'obdfw', 'chipprompt', 'chipguard', 'carname', 'canfilters', 'tablechange', 'destnets', 'canselftest', 'attpstore', 'obdbringup', 'sleepword', 'sleeptrig', 'chipwake', 'connections', 'stackaudit', 'dwc2', 'logsinks', 'release', 'all', 'list')]
+    [Parameter(Mandatory = $true, Position = 0)][ValidateSet('check', 'host', 'target', 'hil', 'live', 'perf', 'usbeth', 'espnetlink', 'blesec', 'blehttp', 'blej2534', 'blej2534dll', 'blecanraw', 'bleoverload', 'blephy', 'blethru', 'bleram', 'sleep', 'sleepmatrix', 'conserve', 'autobaud', 'profilee2e', 'slcan', 'canmax', 'mqttbatch', 'mqttstatus', 'sleepapi', 'flashlock', 'canbusoff', 'logtail', 'usbobd', 'httpauth', 'firstpw', 'factory', 'fullreset', 'fwsign', 'seclog', 'routes', 'reach', 'https', 'nesting', 'uploadconfirm', 'j2534auto', 'j2534canoff', 'j2534std', 'j2534vbat', 'j2534vpw', 'j2534tp20', 'j2534fc', 'j2534session', 'j2534ext', 'multibus', 'cansend', 'groupdefault', 'contactonce', 'twoecus', 'longreply', 'appchip', 'udsconsole', 'kline', 'precan', 'wwh', 'eutruck', 'j1939', 'crashnote', 'vpnpause', 'vpnroutes', 'wgcycle', 'tspublic', 'tlschain', 'tlsbyip', 'pushfail', 'keepopen', 'tlsout', 'rulepost', 'pushreply', 'habackfill', 'hadrive', 'hapassword', 'hatls', 'hasleep', 'garage', 'espnleasy', 'espnlapn', 'usbgps', 'cargps', 'dtcdb', 'grouprules', 'usbdetach', 'abrp', 'backup', 'fwupdate', 'espnlota', 'logclock', 'lognames', 'logexport', 'logburst', 'logsleep', 'logrestart', 'sleepclock', 'sleepalert', 'sleeprules', 'logdbfile', 'sdformat', 'obdfw', 'chipprompt', 'chipguard', 'carname', 'canfilters', 'tablechange', 'destnets', 'destrules', 'imushake', 'imulive', 'bleimu', 'canselftest', 'attpstore', 'obdbringup', 'sleepword', 'sleeptrig', 'chipwake', 'connections', 'stackaudit', 'dwc2', 'logsinks', 'release', 'all', 'list')]
     [string]$What,
     [Parameter(Position = 1)][string]$Component,
     [ValidateSet('6.0.2', '6.1', '6.1.1')][string]$Idf = '6.1',  # the ESP-IDF the build stages use (6.1 since 6.0.0-beta.5, 2026-10-27; 6.0.2 stays installed, 6.1.1 is installed beside them since 2026-12-05; build.ps1 -Idf has the same table)
@@ -173,7 +173,8 @@ function Get-CompDir { param([string]$RelPath)
 
 $targets = @('settings_manager', 'filesystem', 'http_server_manager', 'wifi_manager',
               'log_manager', 'dev_status_manager', 'restart_tracker', 'obd_chip',
-              'api_http', 'socket_manager', 'bridge_manager', 'ble_manager')
+              'api_http', 'socket_manager', 'bridge_manager', 'ble_manager',
+              'imu_manager')
 
 # ---------------------------------------------------------------- reporting
 $script:stages = @()
@@ -1205,6 +1206,7 @@ function Show-Inventory {
     Write-Host '  nesting    - a JSON text that nests too deep (2026-12-03): the parser reads 24 levels at most (1000 before, 64 bytes of the web server task''s stack per level), a settings document may nest 12 (deeper ones made the library''s compare take twice as long per level). A 13-level document refused, texts of 25 to 15000 levels refused without costing stack, a 12-level document taken, compared at once and kept over a restart, a backup with a 13-level document refused, restore (2 planned restarts, ~2 min)'
     Write-Host '  uploadconfirm - a firmware file installed by upload is confirmed at its first start, before the OBD chip is brought up, and nothing puts the device to sleep while it is received (2026-11-21, GitHub issue #1075; it was "once it has settled" since 2026-11-18): the bench uploads build\wican-fw_obd_pro.bin to POST /api/ota/upload, reads the new slot as valid at the first status read, finds the confirm ahead of the chip''s first word in the log ring, cuts the supply inside the first minute (the same slot comes back), then lets the sleep countdown run to 22 s from its end and uploads again (the upload ends well, the unit restarts into the image) (needs: rpi001, the simulator''s supply, a unit whose bootloader can fall back; prints UPLOAD CONFIRM PASS; about 9 min with a 5 min sleep delay)'
     Write-Host '  j2534auto  - a tester states the bit rate on a silent bus (2026-10-17): with Automatic and a bus that only answers when asked, a J2534 CONNECT at a rate the node does not know is refused and said so (tx_refused, the W lines), a CONNECT at 500k is taken (adopted, writes and the ISO15765 reply flow, frames then prove it), after a restart an slcan client''s S6 does the same through the bridge, restore (3 planned restarts, ~4 min)'
+    Write-Host '  j2534canoff - a J2534 tool with the CAN interface switched off (2026-12-15): CONNECT was answered 0x07 and the tool gave up; now the CAN node comes up for the tool and goes down with it, quiet bus and live bus, CAN / ISO15765 / TP2_0_PS, a wrong bit rate refused, the rest of the unit finds the interface off, the tool vanishing, Automate after it, 40 times in a row with files being written, listen only, restore (3 planned restarts, ~2.5 min)'
     Write-Host '  j2534std   - a standard J2534 tool through the PassThru server (2026-10-19): udsoncan''s byte stream through the DLL replayed byte-exact (the 4-byte id first, the pad flag per message, TxDone and START_OF_MESSAGE indications, a multi-frame VIN, two ECUs on one channel, functional 7DF through a PASS filter, the reflash gate behind the id), then the installed wican_j2534.dll driven by udsoncan under the 32-bit Python; restore (2 planned restarts, ~1 min)'
     Write-Host '  j2534vbat  - READ_VBATT on the wire and through the DLL at 13.5/14.5 V; fake-device error cases; restore. Optional component driver runs only the fake-device checks.'
     Write-Host '  j2534vpw   - J1850 VPW through the PassThru server (2026-11-11): ECU sim v2 on VPW alone, the J2534 server switched on for the run, CONNECT J1850VPW, a PASS filter on the functional reply target 6B, 01 00 and 01 0C each answered 48 6B 10 41 ..; the chip''s memory compared before and after (nothing written); the simulator and the settings restored (2 planned restarts, 2 simulator restarts, ~1 min). Until that day the channel''s init sent ATD behind ATTP2 and three ST pass filters, and never heard a VPW node'
@@ -1228,6 +1230,7 @@ function Show-Inventory {
     Write-Host '  tspublic   - Tailscale on Betty: six DUT-initiated subnet requests over pure relay through rekey (direct UDP blocked), no false direct endpoint, a second peer that opens its session itself and takes five requests to its OWN address, both peers away 200 s until every session key expired and the request to the peer''s own address again (2026-11-09), direct DISCO/ICMP/HTTP recovery, PSRAM stacks, flat RAM, zero errors/faults, exact settings restoration and scoped teardown (~15 min; needs betty and the DUT on the Pi''s internet path). Optional component stop-dial (2026-11-13): the same fixture, then Tailscale stopped while its relay misbehaves: the DUT''s TCP/443 reset and its new dials dropped on the Pi, a Wi-Fi trial takes the uplink away during the relay''s retry (nothing crashes in the 40 s behind it), then the uplink taken away twice with the relay up, then the control connection reset twice with the relay up (a stop that finds the relay connected: the relay task closes its own connection and says how much stack it never used, PSRAM and internal RAM flat over those stops). Judged from the console capture: the client is never destroyed, and no task of a new client started, while a task of the old one still runs; a stop that misses its 30 s deadline is counted and must keep the client; prints TS DERP STOP PASS (~15 min)'
     Write-Host '  tlschain   - An HTTPS chain ending in a cross-signed root (Cloudflare under GTS Root R4 as signed by GlobalSign Root CA, 2026-11-03) accepted by the built-in certificate bundle: the HA webhook pointed at such a host must get an HTTP answer, never a transport error; restored afterwards (~40 s; needs internet for the DUT)'
     Write-Host '  tlsbyip    - HTTPS to an address by IP (2026-11-14, a Home Assistant on SSL): the webhook at https://<the Pi''s address>:8444 with a certificate that names a host only delivers (the chain verified through a certificate set, the name not compared) and no esp-tls warning comes with the pushes; the quieting holds across a wildcard log level and the tag can still be raised by name; restored afterwards (~3 min, 2 planned restarts; the receiver on rpi001 over ssh)'
+    Write-Host '  keepopen   - A connection that stays open between two pushes (2026-12-16, GitHub issue 1042: a push every second over https arrived every 3 s): the Home Assistant webhook every second over http and https on one connection, two data destinations beside it, and everything a server or the network can do to that connection (closed when idle, Connection: close, a request taken and dropped, a late answer, a connection the network forgets, 12 s without a way through, a changed address or certificate set): no push lost, none sent twice but where no bench could tell; switched off it is as before (prints KEEP OPEN PASS, ~25 min, planned restarts)'
     Write-Host '  pushfail   - A push to Home Assistant that fails says WHY, per address (2026-11-22, a field report whose unit said "failed" and esp_err=ESP_ERR_HTTP_CONNECT while the far end closed the TLS handshake): one far end on the Pi per way a push can be turned away (a name that does not exist, a port nothing listens on, an address nobody has, a close after the hello, an alert, plain http on an https address, a certificate under an unknown root, one for another name, a server that never answers, a 400, a 404, a 502); GET /api/webhook carries the reason word and the code per failed address, the cycle''s W line names them, two addresses give two entries and the unit''s own page in Chrome says both in plain words; restored afterwards (~9 min, 2 planned restarts; the far ends on rpi001 over ssh, Chrome on the PC)'
     Write-Host '  tlsout     - Outgoing TLS (2026-12-08, the EU cybersecurity list''s C6): the unit''s hello offers no cipher suite with static RSA key exchange and no protocol below TLS 1.2, a server that takes static RSA only is refused, a server that asks for a second handshake gets none; a certificate''s dates are checked with the clock set (cert_expired, cert_future) and, with the clock manager off for the legs, not judged except for a certificate that ran out before the firmware was built (GET /api/certs dates.judged / dates.floor, one W line a boot); the name and the root are checked either way, the MQTT broker''s log line and the update check''s result name the reason, and a broker with a good certificate connects without a clock; a certificate set whose CA cannot be read refuses its servers (never the built-in bundle in its place), a broker under no root of the bundle is named as such, and the unit''s own update server passes through the built-in bundle with and without a clock; restored afterwards (~5 min, 4 planned restarts; the far ends on rpi001 over ssh, with python3, cryptography and pyOpenSSL)'
     Write-Host '  rulepost   - A rule''s http.post, plain and over https, on the event manager''s workers (GitHub issue #1067, 2026-11-16): two rules on mqtt.rx fired by one message each from the Pi''s broker; the plain post reaches a receiver on the Pi with the rendered body, the https posts (an ECDSA chain and an RSA chain) get the server''s answer, two at once put a handshake on each worker, the unit does not restart and each worker keeps 4 KB of stack; restored afterwards (~3 min, 2 planned restarts; needs internet for the DUT, the receiver on rpi001 over ssh)'
@@ -1253,10 +1256,15 @@ function Show-Inventory {
     Write-Host '  chipprompt - the OBD chip firmware prompt of Quick Setup''s vehicle step (2026-11-08): the chip put on V2.3.22 (the image under a higher file name), the step in Chrome through the bench''s own tunnel: the popup with both versions and one button, Detect disabled, Update and continue, the progress popup with the records written while the API sees the stream, Done, the chip on the packaged version; then the closed-popup banner leg with Update now (two chip writes, ~4 min; node + Playwright + Chrome on this PC)'
     Write-Host '  chipguard  - the OBD chip''s firmware update, guarded (2026-11-21, GitHub issue #1075): the chip put on V2.3.22, a planned restart (fw.power_on false, POST /api/obd_chip/update {} refused with 409 and power_cycle, nothing written), the supply off for a minute and on again (a power-on reset, fw.power_on true), then the page''s request: 202, a second one 409, AutoPID paused for the whole job with no failed poll, a test request and a wire probe in the middle refused, the chip back on the packaged version; the log ring in order (the pause, the warm start and the closed protocol, the write, the bring-up, the resume), no reset pulse, no fault, no E line (two chip writes, ~4 min; from this PC: the tunnel, the simulator''s supply); CHIP GUARD PASS'
     Write-Host '  carname    - the car''s name in the header (2026-11-10): the page in Chrome through the bench''s own tunnel shows the current car''s stored name in the pill and on the tab; a rename from the popover sends nothing until Submit, then one rename and one planned restart; the name goes back the same way (two planned restarts, ~1.5 min); CAR NAME PASS'
+    Write-Host '  logexport  - the export route and a card with many log files (2026-12-15, a user''s Store and forward that stopped after a few days): 80 parameter log files are uploaded beside the logger''s own, then the export is walked from the start and from a kept cursor: every file on the card is served in the order of the names, every seeded row exactly once, the walk ends in the file being written and the next pull gets the rows written since; the same after the oldest files were removed and newer ones took their places in the folder; /api/logger export{} counts the files and keeps the last requests (until 6.0.0-beta.18 a request listed the first 64 files of the folder: the file being written was not among them, and the pull answered "no rows, nothing more" for ever); no car; two planned restarts, the settings and the files back as found (~4 min); LOG EXPORT PASS'
     Write-Host '  lognames   - the data logger''s name table (issue #1107, 2026-11-29): 400 new names are all held and written (the report: 351 parameters, 256 logged, 118 dropped without a word), names up to the cap of 2304 and 50 beyond (exactly 50 refused and counted on /api/logger, one W line with the first name, the fault logger_names_full), a plain restart frees the names while 5 records queued behind the paused gate keep theirs; the names come from the console (logger names), no car; three planned restarts, the settings, the files and the fault list back as found (~4 min); LOG NAMES PASS'
     Write-Host '  canfilters - the CAN filters of Automate (2026-11-14): frames from the PCAN on the unit''s bus; a table of filters alone across a restart (a frame whose first byte looks like a length arrives whole), Test for a filter (the frame, a multiplexed message, an ID nobody sends, the refusals), a standard PID beside the windows, the unit''s own page in Chrome (the list, Add CAN filter, Test, Apply, a filter added on Vehicle Specific; since 2026-12-11 Class, Min and Max of a parameter: a reading above Max is dropped, a standard PID is set to its limit), the two switches (each rests its own tab''s filters); the tables and the settings go back; four planned restarts; prints CAN FILTERS PASS'
     Write-Host '  tablechange - a reading asked from the tables before is not stored once the tables were replaced (2026-12-11): 20 rounds from a table with one standard PID that reads its limit to a table with one CAN filter nobody sends (the filter''s parameter stays empty), 10 rounds to the same table with the PID switched off (it stays empty), 10 rounds to the same table without the limit (the old limit never shows again), the unit''s own count of dropped readings (stats.late_readings); the tables and the settings go back; prints TABLE CHANGE PASS'
     Write-Host '  destnets   - the networks a sender is active on (2026-11-08): one HTTP destination and the Home Assistant webhook restricted to another network wait (on_network false, the laps counted as network skips, nothing at the Pi''s receiver, the ring''s line), restricted to the station''s own network they deliver; five planned restarts, the settings back as found (~5 min; the receiver on rpi001 over ssh)'
+    Write-Host '  destrules  - data destinations: when to send (2026-12-14): four HTTP rows at once (no rule, only while the car answers, only when a value changed, both) against the Pi''s receiver while the simulator answers, one value moves, it goes silent and answers again: the row without rules keeps sending, the car rule stops within 30 s of the last answer and resumes, the change rule sends one message per change, the laps counted as skips, never failures, Test never held back; two planned restarts, the simulator and the settings back as found (~5 min; the receiver on rpi001 over ssh, ECU sim v2 on its USB link)'
+    Write-Host '  imushake   - the motion sensor against a motor that shakes the unit on command (2026-12-15): the IMU shaker (a XIAO ESP32-S3 with an LRA motor fixed to the unit''s case, on its own USB port) plays and keeps a record; quiet (no event), coupling (the unit''s own accelerometer sees a buzz), single knocks (one imu.bump each, none lost, none doubled, no imu.motion), a burst (the 500 ms gate), five effects of different strength (a note), 20 s of vibration (bumps, throttled, none behind it; imu.motion active, held while it lasts, stationary after stationary_s when the unit reports sustained motion, a must with --expect-motion), then the gate over the whole run, no restart, no E line; -DriveArgs takes the bench''s own arguments (--threshold, --stationary, --drive-as rumble, --expect-motion, --skip-drive, --full for the WoM off leg); prints IMU SHAKE PASS (2 to 4 min, two planned restarts, the settings back as found; the shaker alone, no unit: python tools\testbench\imu\imu_shaker_check.py). No PASS on a unit yet (the first run, 2026-12-15, failed with the motor''s mount rattling). See testing/imushake.md'
+    Write-Host '  imulive    - the motion sensor''s live data on a unit that lies still (2026-12-16): off as shipped (no gyro in /api/imu, the gyro without power, /ws/imu silent), then 50 and 200 samples a second: what a client gets is what the unit counted, 1 g and no rotation at rest in both ranges, two clients, level measured, kept over a restart and forgotten; prints IMU LIVE PASS (~4 min, three planned restarts, the settings back as found). See testing/imulive.md'
+    Write-Host '  bleimu     - the same live data over Bluetooth (2026-12-16): the characteristic FFF9 there only with live data on, 50 and 200 samples a second counted against the unit, the setup through FFFA; prints BLE IMU PASS (runs on the Pi, UB500 + bleak; two planned restarts). See testing/bleimu.md'
     Write-Host '  canselftest - the CAN self-test and the chip diagnostics (issue #1023, 2026-10-28): the OBD chip asks 010C and the ESP32 answers as ECU 7EF over the shared bus, PASS with the simulator broadcast as found and flipped, the chip configuration report, the wire tools on a healthy chip, the cached version on /api/obd_chip, and with obd_chip_manager/obd_fw/V2.3.22.txt in the components tree the chip written to V2.3.22 (the image uploaded as V2.3.99.txt) and lifted back by the packaged update, force refused (fw.outdated, the warning a chip left on .22 gets), then with AutoPID polling the simulator car a self-test and the proof that polling, the CAN node and the chip carry on as before, the chip without echo (0 to 2 planned DUT restarts: AutoPID switched on for that leg when it is off and put back; 1 to 2 simulator restarts, ~6 min)'
     Write-Host '  attpstore  - the OBD chip''s protocol store (issue #1023, 2026-11-01): the chip memorises every protocol switch a request answers on into its EEPROM-backed store, RAM-only ATTP or not, and the Audi MEB profile flipped it seven times per poll cycle; the driver now sends ATM0 at the bring-up and ahead of every switch on the request path. The store read back through an ATZ: as found after a test-a-PID switch with an answer (the engine), after a planned restart and an app-path switch (the bring-up''s ATM0), the app''s ATZ answered as a warm start with the ATM0 hidden behind it (one prompt, nothing shifted, a second sooner) and the app path''s own switch after its ATZ no longer writing (the canary) (1 planned restart; the simulator flipped between 11-bit and 29-bit ids, 2 to 6 simulator restarts, ~3 min; on an image without the fix the two legs read the other protocol: the reproduction)'
     Write-Host '  obdbringup - the OBD chip''s bring-up (2026-11-02, Ali): the warm start (chip_soft_reset sends ATWS instead of ATZ: the MIC3624''s ATZ answer began with junk bytes in 5 of 16 probes and a NUL among them made every third software restart log "soft reset not confirmed" and pay a reset pulse plus 1.5 s; ATWS answers clean in 40 ms) and the PP 0F guard (the bring-up reads ATPPS and writes PP 0F back only when it is not 95 or off: STSLCS does not report it). N planned restarts each read "chip awake; warm start (ATWS)", "started ... memory off", no "not confirmed", the bring-up under 1.5 s, ATDPN back on the stored protocol; then ATPP 0F OFF through the wire probe, a restart that logs the restore and reads 0F:95 N with pp_restores 1, and one more restart with the guard quiet; then, since 2026-11-11, AutoPID on (switched on for the leg) and 4 restarts in which the start-up chip firmware check has the chip before AutoPID''s first request (the ring reads "chip reports:", the bring-up under 1.5 s; it used to wait behind AutoPID''s first contact, 3.6 to 4.6 s) (11 planned restarts, 3 EEPROM writes of PP 0F, ~5 min; --skip-pp drops the fault leg, --skip-order the last one)'
@@ -2251,6 +2259,30 @@ try {
                 }
             }
         }
+        'j2534canoff' {
+            # A J2534 tool with the CAN interface switched off (2026-12-15,
+            # a Discord report): PassThruConnect answered 0x07, nothing told
+            # the user that the interface was the reason, and Toyota's GTS+
+            # crashed on it. The CAN node now comes up for the tool alone and
+            # goes down when the tool's last CAN channel closes; everything
+            # else on the unit still finds the interface off. PCAN is the
+            # witness and the traffic of the live bus, the simulator the ECU.
+            Invoke-Stage 'J2534 with the CAN interface off' {
+                $py = $script:BenchPy
+                $tunnel = Start-Process -FilePath 'ssh' -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', "18081:${DutIp}:80", '-L', "18534:${DutIp}:6809", $BenchHost)
+                $con = Start-ConsoleTail 'j2534_can_off'
+                try {
+                    Start-Sleep -Seconds 3
+                    if ($tunnel.HasExited) { throw "no tunnel to the DUT through $BenchHost (ports 18081/18534 busy?)" }
+                    $out = & $py -u "$repo\tools\testbench\usb\j2534_can_off_bench.py" --dut 'localhost:18081' --j2534 'localhost:18534' --pcan $PcanChannel 2>&1 | ForEach-Object { Write-Host $_; $_ }
+                    Save-StageLog 'j2534_can_off' $out
+                    if (-not ($out | Select-String -Quiet '^J2534 CAN OFF PASS')) { throw 'no J2534 CAN OFF PASS (PCAN wired? the simulator answering 7DF and 7E0? the DUT on the bench AP?)' }
+                } finally {
+                    if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -Confirm:$false }
+                    Stop-ConsoleTail $con
+                }
+            }
+        }
         'j2534vbat' {
             Invoke-Stage 'J2534 battery voltage on the wire and DLL' {
                 $py = $script:BenchPy
@@ -2979,6 +3011,31 @@ try {
                 }
             }
         }
+        'keepopen' {
+            # A connection that stays open between two pushes (2026-12-16,
+            # GitHub issue 1042): every push opened its own connection and the
+            # interval started after it, so a push every second over https
+            # arrived every 3 s. The far ends are the bench's own, on the Pi,
+            # one per way a server or the network between can treat a held
+            # connection; tc on the Pi drops a connection's packets. Planned
+            # restarts (the certificate set, the destinations, the switch),
+            # the settings back as found. PC-side through the tunnel.
+            Invoke-Stage 'A connection that stays open between two pushes' {
+                $py = $script:BenchPy
+                $tunnel = Start-Process -FilePath 'ssh' -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', "18086:${DutIp}:80", $BenchHost)
+                $con = Start-ConsoleTail 'keep_open'
+                try {
+                    Start-Sleep -Seconds 3
+                    if ($tunnel.HasExited) { throw "no tunnel to the DUT through $BenchHost (port 18086 busy?)" }
+                    $out = & $py -u "$repo\tools\testbench\ha\keep_open_bench.py" '--dut' 'localhost:18086' '--pi' $BenchHost '--pi-ip' '10.42.1.1' '--dut-ip' $DutIp 2>&1 | ForEach-Object { Write-Host $_; $_ }
+                    Save-StageLog 'keep_open' $out
+                    if (-not ($out | Select-String -Quiet 'KEEP OPEN PASS')) { throw 'no KEEP OPEN PASS (a firmware with the switch on the DUT? the DUT on the bench AP? the Pi reachable over ssh with python3, its cryptography and sudo for tc, ports 8501 to 8509 on it free? testing/keepopen.md)' }
+                } finally {
+                    if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -Confirm:$false }
+                    Stop-ConsoleTail $con
+                }
+            }
+        }
         'pushfail' {
             # A push to Home Assistant that fails says why, per address
             # (2026-11-22): until then every kind of failure read "failed"
@@ -3399,6 +3456,30 @@ try {
                 }
             }
         }
+        'logexport' {
+            # The export route and a card with many log files (2026-12-15,
+            # a user's Store and forward that stopped after a few days): 80
+            # files are uploaded beside the logger's own, the export is
+            # walked from the start and from a kept cursor, and every file
+            # on the card must be served in the order of the names, also
+            # once the folder's order is another one. Until 6.0.0-beta.18
+            # a request listed the first 64 files of the folder and the
+            # file being written was not among them. No car, no simulator.
+            # Two planned restarts; the settings and the files go back.
+            Invoke-Stage 'Log export' {
+                $py = $script:BenchPy
+                $tunnel = Start-Process -FilePath 'ssh' -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', "18081:${DutIp}:80", $BenchHost)
+                try {
+                    Start-Sleep -Seconds 3
+                    if ($tunnel.HasExited) { throw "no tunnel to the DUT through $BenchHost (port 18081 busy?)" }
+                    $out = & $py -u "$repo\tools\testbench\system\log_export_bench.py" '--dut' 'localhost:18081' 2>&1 | ForEach-Object { Write-Host $_; $_ }
+                    Save-StageLog 'log_export' $out
+                    if (-not ($out | Select-String -Quiet 'LOG EXPORT PASS')) { throw 'no LOG EXPORT PASS (the DUT on the bench AP? an SD card in the slot? testing/logexport.md)' }
+                } finally {
+                    if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -Confirm:$false }
+                }
+            }
+        }
         'logburst' {
             # The data logger under a burst of CAN frames right after a
             # restart (2026-12-03): 8 rounds of a planned restart and three
@@ -3783,6 +3864,100 @@ try {
                 } finally {
                     if ($tunnel -and -not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -Confirm:$false }
                 }
+            }
+        }
+        'destrules' {
+            # Data destinations: when to send (2026-12-14, Ali; from a field
+            # report: with the engine off the device kept sending the last
+            # values every period). Four HTTP rows at once (no rule, only
+            # while the car answers, only when a value changed, both) against
+            # the Pi's receiver while the simulator answers, one value moves,
+            # it goes silent and answers again. PC-side: the DUT through the
+            # tunnel, the simulator at its NCM address; two planned restarts,
+            # the simulator and the settings back as found.
+            Invoke-Stage 'Destinations: when to send' {
+                $py = $script:BenchPy
+                $tunnel = Start-Process -FilePath 'ssh' -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', "18081:${DutIp}:80", $BenchHost)
+                try {
+                    Start-Sleep -Seconds 3
+                    if ($tunnel.HasExited) { throw "no tunnel to the DUT through $BenchHost (port 18081 busy?)" }
+                    $out = & $py -u "$repo\tools\testbench\system\dest_rules_bench.py" --dut localhost:18081 --pi $BenchHost 2>&1 | ForEach-Object { Write-Host $_; $_ }
+                    Save-StageLog 'dest_rules' $out
+                    if (-not ($out | Select-String -Quiet 'DEST RULES PASS')) { throw 'no DEST RULES PASS (a firmware with the rules on the DUT? the DUT on the bench AP? the Pi reachable over ssh? ECU sim v2 answering on its USB link and polled by AutoPID?)' }
+                } finally {
+                    if ($tunnel -and -not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -Confirm:$false }
+                }
+            }
+        }
+        'imushake' {
+            # The motion sensor against a motor that shakes the unit on
+            # command (2026-12-15, Ali: a XIAO ESP32-S3 with an LRA motor as
+            # part of the rig). The IMU shaker plays knocks, a burst and a
+            # drive and keeps a record of them; the bench holds the unit's
+            # imu.bump and imu.motion events and its accelerometer against
+            # that record. PC-side: the DUT through the tunnel, the shaker on
+            # its own USB port (found by its USB serial number); two planned
+            # restarts (the sensor applies its settings at a start), the
+            # settings back as found. The shaker alone, without the unit:
+            # python tools\testbench\imu\imu_shaker_check.py
+            Invoke-Stage 'Motion sensor: shaken on command' {
+                $py = $script:BenchPy
+                $tunnel = Start-Process -FilePath 'ssh' -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', "18081:${DutIp}:80", $BenchHost)
+                try {
+                    Start-Sleep -Seconds 3
+                    if ($tunnel.HasExited) { throw "no tunnel to the DUT through $BenchHost (port 18081 busy?)" }
+                    $extra = @(if ($DriveArgs) { $DriveArgs -split '\s+' | Where-Object { $_ } })
+                    $out = & $py -u "$repo\tools\testbench\imu\imu_shake_bench.py" --dut localhost:18081 @extra 2>&1 | ForEach-Object { Write-Host $_; $_ }
+                    Save-StageLog 'imu_shake' $out
+                    if (-not ($out | Select-String -Quiet 'IMU SHAKE PASS')) { throw 'no IMU SHAKE PASS (the shaker on its USB port: python tools\testbench\imu\imu_shaker_check.py? its motor fixed flat and tight to the unit''s case? the DUT on the bench AP? a quiet desk?)' }
+                } finally {
+                    if ($tunnel -and -not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -Confirm:$false }
+                }
+            }
+        }
+        'imulive' {
+            # The motion sensor's live data (2026-12-16, a user's request for
+            # the gyro and a fast stream): off as shipped, then 50 and 200
+            # samples a second over /ws/imu counted against the unit's own
+            # counters, the ranges, level. PC-side: the DUT through the
+            # tunnel, nothing is moved; three planned restarts, the settings
+            # back as found. -DriveArgs '--asleep': only the leg of a unit
+            # that sleeps (about 6 min, the simulator's supply).
+            Invoke-Stage 'Motion sensor: live data' {
+                $py = $script:BenchPy
+                $tunnel = Start-Process -FilePath 'ssh' -PassThru -WindowStyle Hidden -ArgumentList @('-N', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', "18081:${DutIp}:80", $BenchHost)
+                try {
+                    Start-Sleep -Seconds 3
+                    if ($tunnel.HasExited) { throw "no tunnel to the DUT through $BenchHost (port 18081 busy?)" }
+                    # @( ) around it: one word alone would be splatted letter by letter
+                    $extra = @(if ($DriveArgs) { $DriveArgs -split '\s+' | Where-Object { $_ } })
+                    $con = Start-ConsoleTail 'imu_live'
+                    try {
+                        $out = & $py -u "$repo\tools\testbench\imu\imu_live_bench.py" --dut localhost:18081 @extra 2>&1 | ForEach-Object { Write-Host $_; $_ }
+                    } finally { Stop-ConsoleTail $con }
+                    Save-StageLog 'imu_live' $out
+                    foreach ($m in ($out | Select-String '^METRIC (\S+)=(\S+) (\S+)')) { Add-Metric $m.Matches[0].Groups[1].Value ([double]$m.Matches[0].Groups[2].Value) $m.Matches[0].Groups[3].Value }
+                    if (-not ($out | Select-String -Quiet 'IMU LIVE PASS')) { throw 'no IMU LIVE PASS (the DUT on the bench AP? lying still? see the log)' }
+                } finally {
+                    if ($tunnel -and -not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -Force -Confirm:$false }
+                }
+            }
+        }
+        'bleimu' {
+            # The same live data over Bluetooth: FFF9 and FFFA (2026-12-16).
+            # Runs ON the Pi (UB500 + bleak) via ble_pi_run.py; 3 planned
+            # restarts (configure, 200 a second, restore); the restore stage
+            # always runs.
+            Invoke-Stage 'live bleimu (the motion sensor''s live data over Bluetooth)' {
+                $py = $script:BenchPy
+                $out = & $py -u "$repo\tools\testbench\ble\ble_pi_run.py" ble_imu_pi.py --dut $DutIp --stage configure 2>&1 | ForEach-Object { Write-Host $_; $_ }
+                $out += & $py -u "$repo\tools\testbench\ble\ble_pi_run.py" ble_imu_pi.py --stage ble 2>&1 | ForEach-Object { Write-Host $_; $_ }
+                $out += & $py -u "$repo\tools\testbench\ble\ble_pi_run.py" ble_imu_pi.py --stage restore 2>&1 | ForEach-Object { Write-Host $_; $_ }
+                Save-StageLog 'live_bleimu' $out
+                foreach ($m in ($out | Select-String '^METRIC (\S+)=(\S+) (\S+)')) { Add-Metric $m.Matches[0].Groups[1].Value ([double]$m.Matches[0].Groups[2].Value) $m.Matches[0].Groups[3].Value }
+                if (-not ($out | Select-String -Quiet '^BLE IMU PASS')) { throw 'no BLE IMU PASS (UB500 present? the link up? see the log)' }
+                if (-not ($out | Select-String -Quiet '^BLE IMU RESTORED')) { throw 'the settings were NOT put back (see the log)' }
+                $script:note = 'BLE IMU PASS'
             }
         }
         'canselftest' {

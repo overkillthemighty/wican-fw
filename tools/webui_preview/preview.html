@@ -563,6 +563,15 @@
        },
        "networks": {
         "type": "string"
+       },
+       "only_car_online": {
+        "type": "boolean"
+       },
+       "only_on_change": {
+        "type": "boolean"
+       },
+       "keep_open": {
+        "type": "boolean"
        }
       },
       "required": [
@@ -585,7 +594,10 @@
       "car_model": "",
       "retain": true,
       "full_first": true,
-      "networks": ""
+      "networks": "",
+      "only_car_online": false,
+      "only_on_change": false,
+      "keep_open": false
      }
     },
     "cli": {
@@ -921,6 +933,7 @@
    "manual_override": false,
    "cert_set": "",
    "networks": "",
+   "keep_open": true,
    "rev": "",
    "rev_sum": "",
    "cli": true
@@ -959,6 +972,9 @@
     },
     "networks": {
      "type": "string"
+    },
+    "keep_open": {
+     "type": "boolean"
     },
     "rev": {
      "type": "string"
@@ -1004,7 +1020,11 @@
    "smd_sensitivity": 0,
    "wom_threshold": 32,
    "stationary_s": 3,
-   "cli": true
+   "cli": true,
+   "live": false,
+   "live_rate": "50",
+   "gyro_range": "500",
+   "accel_range": "2"
   },
   "schema": {
    "properties": {
@@ -1034,6 +1054,36 @@
     },
     "cli": {
      "type": "boolean"
+    },
+    "live": {
+     "type": "boolean"
+    },
+    "live_rate": {
+     "type": "string",
+     "enum": [
+      "25",
+      "50",
+      "100",
+      "200"
+     ]
+    },
+    "gyro_range": {
+     "type": "string",
+     "enum": [
+      "250",
+      "500",
+      "1000",
+      "2000"
+     ]
+    },
+    "accel_range": {
+     "type": "string",
+     "enum": [
+      "2",
+      "4",
+      "8",
+      "16"
+     ]
     }
    }
   }
@@ -2247,6 +2297,11 @@
     { name: "cloud", type: "https", enabled: true, url: "https://telemetry.example.com/wican", period_s: 30, auth: "bearer", auth_token: "", auth_name: "", basic_username: "", basic_password: "", api_key: "", query: "src=wican", cert_set: "homeca", car_model: "", retain: true, full_first: true, networks: "HomeWiFi,Garage" },
     { name: "abrp", type: "abrp", enabled: true, url: "", period_s: 10, auth: "api_key_query", auth_token: "", auth_name: "", basic_username: "", basic_password: "", api_key: "", query: "", cert_set: "", car_model: "hyundai:ioniq5:22:77", retain: true, full_first: true, networks: "Garage" },
   ] });
+  /* "when to send" (2026-12-14): a probe's own rules for the first row, e.g. { only_car_online: true }; a row
+     without the keys is a table stored before that day (both rules off) */
+  if ((window.__mockPreset || {}).webhookKeepOpen === false) S.ha_webhooks.values.keep_open = false;
+  if ((window.__mockPreset || {}).destTable) S.data_destinations.values.destinations = window.__mockPreset.destTable;
+  if ((window.__mockPreset || {}).destRules) Object.assign(S.data_destinations.values.destinations[0], window.__mockPreset.destRules);
   ov("autopid", { enabled: true, vehicle: "Corolla 2021" });
   /* a probe's own Automate values, e.g. { custom_init: "STP53;ATSH726" } (2026-11-11) */
   if ((window.__mockPreset || {}).autopid) ov("autopid", window.__mockPreset.autopid);
@@ -2268,6 +2323,7 @@
   if ((window.__mockPreset || {}).logger) ov("data_logger", window.__mockPreset.logger);
   ov("vpn_manager", { enabled: true, type: "wireguard", address: "10.66.0.2", routes: "10.66.0.0/24", endpoint: "vpn.example.com", port: 51820 });
   /* a probe's VPN setting (2026-11-06): after the defaults above, which would undo it */
+  if ((window.__mockPreset || {}).imuManager) ov("imu_manager", window.__mockPreset.imuManager);
   if ((window.__mockPreset || {}).vpnManager) ov("vpn_manager", window.__mockPreset.vpnManager);
   ov("usb_host_manager", { enabled: true, role: "host" });
   /* the "gps_off" USB scene is a receiver ignored because the USB GPS receiver switch
@@ -2293,6 +2349,23 @@
   const now = () => Math.floor(Date.now() / 1000);
 
   /* what GET /api/sleep (and a hold) answer: the countdown counted down from the first read */
+  /* what GET /api/imu answers (2026-12-16); `tick`: a read moves a running measurement on */
+  const imuStatus = (tick) => {
+    const m = state.imu, base = { activity: "stationary", accel: m.accel === undefined ? { x: 0.018, y: -0.989, z: -0.129 } : m.accel, temp: 34.5, live: !!m.live };
+    if (!m.live) return { ...base, bump: null };
+    if (tick && m.state === "measuring" && !m.moving) {
+      m.progress = Math.min(100, m.progress + 34);
+      if (m.progress >= 100) { m.state = "level"; m.starts = 0; m.bend = false; m.time = Math.floor(Date.now() / 1000); }
+    }
+    const w = Math.sin(Date.now() / 900), known = m.state === "ready";
+    return { ...base, ts_ms: 123456, gyro: m.gyro === undefined ? { x: -1.08, y: -0.64, z: -1.38 } : m.gyro, rate: 50, accel_range: 2, gyro_range: 500,
+      level: { state: m.state, progress: m.state === "measuring" ? m.progress : 0, moving: m.state === "measuring" && !!m.moving, failed: !!m.failed,
+        starts: m.state === "level" ? m.starts : 0, bend: m.state === "level" && !!m.bend, time: m.time },
+      car: m.state === "none" || m.state === "measuring" ? null : m.car || { yaw_rate: +(9 * w).toFixed(2), accel: known ? +(0.31 * w).toFixed(3) : null,
+        corner: known ? +(0.22 * w).toFixed(3) : null, pitch: known ? 1.2 : null, roll: known ? -0.8 : null },
+      bump: { g: 0.42, axes: 4, age_s: 12 }, samples: 6000, errors: 0, late: 0,
+      streams: { websocket: { listening: false, frames: 0, samples: 0, dropped: 0 }, bluetooth: { listening: false, frames: 0, samples: 0, dropped: 0 } } };
+  };
   const sleepStatus = () => {
     const sm = (S.sleep_manager && S.sleep_manager.values) || {};
     const sp = state.sleepPending;
@@ -2564,6 +2637,8 @@
     tryMode: (window.__mockPreset || {}).tryMode || "apsta",
     trial: null,
     tryPosts: 0,
+    imu: { live: false, state: "none", progress: 0, moving: false, failed: false, starts: 0, bend: false, time: 0,
+           ...((window.__mockPreset || {}).imu || {}) },
     holds: 0,                 /* POST /api/sleep/hold presses this boot (three allowed) */
     holdUntil: 0,
     keepAwake: null,          /* a client's keep-awake lease: { until: ms, by } (2026-12-01) */
@@ -3018,14 +3093,17 @@
       missing: [{ field: "soc", parameter: "SOC" }, { field: "power", parameter: "HV_W" }, { field: "is_charging", parameter: "CHARGING" },
         { field: "is_dcfc", parameter: "CHARGING_DC" }, { field: "is_parked", parameter: "PARK_BRAKE" }], period_floor_s: 5, request_gap_ms: 2500 }),
     /* `ssid`, `networks`, `on_network`, `skipped_network` since 2026-11-08 (Active on): the mock's station is on HomeWiFi */
-    "/api/destinations": () => J({ enabled: S.data_destinations.values.enabled !== false, running: true, network: true, mqtt: true, ssid: "HomeWiFi", abrp_pacer: { gap_ms: 2500, waits: 12, waited_ms: 7400, last_request_age_s: 3 },
+    /* `car_online`, `only_car_online`, `only_on_change`, `skipped_car_silent`, `skipped_unchanged` since 2026-12-14
+       (when to send): the mock's car answers unless a probe presets carOnline false */
+    "/api/destinations": () => J({ enabled: S.data_destinations.values.enabled !== false, running: true, network: true, mqtt: true, car_online: (window.__mockPreset || {}).carOnline !== false, ssid: "HomeWiFi", abrp_pacer: { gap_ms: 2500, waits: 12, waited_ms: 7400, last_request_age_s: 3 },
       destinations: (S.data_destinations.values.destinations || []).map((d, i) => ({ name: d.name, type: d.type, enabled: d.enabled !== false, url: d.url, period_s: d.period_s, auth: d.auth,
         networks: d.networks || "", on_network: !d.networks || String(d.networks).split(",").map((s) => s.trim()).includes("HomeWiFi"),
         skipped_network: (!d.networks || String(d.networks).split(",").map((s) => s.trim()).includes("HomeWiFi")) ? 0 : 9,
+        only_car_online: !!d.only_car_online, only_on_change: !!d.only_on_change, skipped_car_silent: d.only_car_online ? 268 : 0, skipped_unchanged: d.only_on_change ? 41 : 0, keep_open: !!d.keep_open,
         has_token: i === 1, has_api_key: false, cert_set: d.cert_set, success: i === 0 ? 412 : 0, fail: i === 1 ? 3 : 0, skipped_offline: 0, consecutive_failures: i === 1 ? 3 : 0,
         backoff_s: i === 1 ? 10 : 0, next_in_s: 4, last_status: i === 1 ? 503 : (i === 0 ? 0 : 0), last_error: i === 1 ? "http=503" : "", last_error_time: i === 1 ? new Date().toISOString() : "",
         last_ok_time: i === 0 ? new Date().toISOString() : "", full_sent: i === 1 })) }),
-    "/api/webhook": () => J({ url: state.webhookUrl !== undefined ? state.webhookUrl : S.ha_webhooks.values.url, enabled: true, interval: 15, manual_override: false, data_mode: "changed", gzip: false,
+    "/api/webhook": () => J({ url: state.webhookUrl !== undefined ? state.webhookUrl : S.ha_webhooks.values.url, enabled: true, interval: 15, manual_override: false, data_mode: "changed", gzip: false, keep_open: S.ha_webhooks.values.keep_open !== false, connection: { open: true, opened: 2, reused: 510, resent: 1 },
       /* Active on (2026-11-08): the station is on HomeWiFi */
       networks: S.ha_webhooks.values.networks || "", on_network: !S.ha_webhooks.values.networks || String(S.ha_webhooks.values.networks).split(",").map((s) => s.trim()).includes("HomeWiFi"),
       status: "ok", last_post: new Date().toISOString(), retries: 0, success_count: 512, fail_count: 3, last_error: "", last_error_time: "",
@@ -3176,7 +3254,7 @@
       { event: "autopid.pid_failed", description: "a poll failed", keys: [{ key: "pid", type: "string" }, { key: "streak", type: "integer" }] },
       { event: "autopid.dtc", description: "a NEW trouble code appeared", keys: [{ key: "code", type: "string" }, { key: "status", type: "string" }, { key: "mil", type: "boolean" }] },
       { event: "wifi.sta", description: "the STA link came up (connected=true, ssid) or dropped", keys: [{ key: "connected", type: "boolean" }, { key: "ssid", type: "string" }] },
-      { event: "imu.bump", description: "Bump/impact detected", keys: [{ key: "axes", type: "string" }] },
+      { event: "imu.bump", description: "Bump/impact detected", keys: [{ key: "axes", type: "integer" }, { key: "g", type: "number" }] },
       { event: "imu.motion", description: "Motion state changed", keys: [{ key: "state", type: "string" }] },
       { event: "battery.threshold", description: "Voltage crossed a watch threshold", keys: [{ key: "edge", type: "string" }, { key: "volts", type: "number" }] },
       { event: "battery.low", description: "the battery stayed under the warning level of Power Saving", keys: [{ key: "volts", type: "number" }, { key: "level", type: "number" }] },
@@ -3315,6 +3393,18 @@
                             frames_rx: 0, frames_tx: 0, tx_refused: 0, reflash_seen: 0, allow_lan: false, exclusive: !!state.j2534Exclusive,
                             autopid_paused: false, phase: "2 (CAN + ISO15765 channels)" }),
     "/api/uds": () => J(state.uds),
+    /* the motion sensor (2026-12-16). state.imu (a probe's __mockPreset.imu) = what the device holds:
+       live, level state, starts, bend; a measurement moves on by a third with each read unless `moving` */
+    "/api/imu": () => J(imuStatus(true)),
+    "/api/imu/level": (full, method, body) => {
+      const m = state.imu, a = body && body.action;
+      if (!["measure", "cancel", "clear"].includes(a)) return J({ error: "action must be measure, cancel or clear" }, 400);
+      if (!m.live) return J({ error: "the live data is off (setting live)" }, 409);
+      if (a === "measure") { m.before = m.state; m.state = "measuring"; m.progress = 0; m.failed = false; }
+      else if (a === "cancel") { if (m.state === "measuring") m.state = m.before || "none"; }
+      else { m.state = "none"; m.starts = 0; m.bend = false; m.time = 0; }
+      return J(imuStatus(false));
+    },
     "/api/sleep": () => J(sleepStatus()),
     /* the keep-awake button (2026-10-06): both deadlines out to now + minutes where that is
        later, three times per boot; 409 when nothing counts or the three are used */
@@ -3994,6 +4084,22 @@
     if (path.endsWith("/vehicle_profiles.json") && Array.isArray((window.__mockPreset || {}).profiles)) return J({ cars: window.__mockPreset.profiles });
     /* the Leaf ZE1 (2018-) heads the list (2026-10-27): the first published profile with passive CAN filters, two of its PIDs, its three filters as published */
     if (path.endsWith("/vehicle_profiles.json")) return J({"cars": [{"car_model": "Nissan: Leaf ZE1 (2018-)", "init": "ATSP6;ATST96;ATFCSH79B;ATFCSD300000;ATFCSM1;", "pids": [{"pid": "21018", "parameters": [{"name": "SOC", "expression": "[B39:B41]/10000", "unit": "%", "class": "battery"}, {"name": "HV_V", "expression": "[B22:B23]/100", "unit": "V", "class": "voltage"}, {"name": "HV_A", "expression": "[S4:S7]/1024", "unit": "A", "class": "current"}, {"name": "LV_V", "expression": "B11*0.08", "unit": "V", "class": "voltage"}, {"name": "BATT_CAPACITY", "expression": "[B36:B38]/10000", "unit": "Ah", "class": "none"}]}, {"pid": "2161", "parameters": [{"name": "SOH", "expression": "[B6:B7]/100", "unit": "%", "class": "none"}]}], "filters": [{"frame_id": "0x284", "monitor_ms": 500, "parameters": [{"name": "SPEED", "expression": "[B4:B5]/98", "unit": "km/h", "class": "speed"}]}, {"frame_id": "0x1DA", "monitor_ms": 500, "parameters": [{"name": "DM_F_RPM", "expression": "[S4:S5]/2", "unit": "rpm", "class": "none", "min": "-10100", "max": "10100"}]}, {"frame_id": "0x5C5", "monitor_ms": 500, "parameters": [{"name": "ODOMETER", "expression": "[B1:B3]", "class": "distance", "unit": "km", "min": "0"}]}]}, {"car_model": "AAA: Generic", "init": "ATSP6;", "pids": [{"pid": "010C1", "parameters": [{"name": "EngineRPM", "expression": "[B3:B4]*0.25", "unit": "RPM", "class": "frequency"}]}, {"pid": "010D1", "parameters": [{"name": "VehicleSpeed", "expression": "B3", "unit": "km/h", "class": "speed"}]}, {"pid": "01051", "parameters": [{"name": "Coolant", "expression": "B3-40", "unit": "°C", "class": "temperature"}]}, {"pid": "012F1", "parameters": [{"name": "FuelLevel", "expression": "B3/2.55", "unit": "%", "class": "none"}]}, {"pid": "010F1", "parameters": [{"name": "IntakeAirTemp", "expression": "B3-40", "unit": "°C", "class": "temperature"}]}, {"pid": "01111", "parameters": [{"name": "Throttle", "expression": "B3/2.55", "unit": "%", "class": "none"}]}, {"pid": "01101", "parameters": [{"name": "MAF", "expression": "[B3:B4]*0.01", "unit": "g/s", "class": "none"}]}, {"pid": "010A1", "parameters": [{"name": "FuelPressure", "expression": "B3*3", "unit": "kPa", "class": "pressure"}]}, {"pid": "01061", "parameters": [{"name": "ShortTermFuelTrim", "expression": "(B3/1.28)-100", "unit": "%", "class": "none"}]}, {"pid": "01A61", "parameters": [{"name": "Odometer", "expression": "[B3:B6]", "unit": "km", "class": "distance"}]}]}, {"car_model": "Hyundai: Ioniq2017", "init": "ATSP6;ATSH7E4;ATST96;", "pids": [{"pid": "21057", "parameters": [{"name": "SOC_DISPLAY", "expression": "B39/2", "unit": "%", "class": "battery"}, {"name": "SOH", "expression": "[B33:B34]/10", "unit": "%", "class": ""}]}, {"pid": "2101", "parameters": [{"name": "SOC_BMS", "expression": "B09/2", "unit": "%", "class": "battery"}, {"name": "Charger_Connected", "expression": "B14:5", "unit": "", "class": ""}, {"name": "Charging", "expression": "B14:7", "unit": "", "class": ""}, {"name": "HV_Charger_Connected", "expression": "B14:6", "unit": "", "class": ""}]}]}, {"car_model": "Kia/Hyundai: Niro/Soul/Kona", "init": "ATST96;", "pids": [{"pid_init": "ATSH7E4;", "pid": "2201019", "parameters": [{"name": "SOC_BMS", "expression": "B10/2", "unit": "%", "class": "battery"}, {"name": "Max_REGEN", "expression": "[B11:B12]/100", "unit": "kW", "class": "power"}, {"name": "Max_Power", "expression": "[B13:B14]/100", "unit": "kW", "class": "power"}, {"name": "Batt_Current", "expression": "(65536-([B17:B18]))/10", "unit": "A", "class": "current"}, {"name": "HV_Volts", "expression": "[B19:B20]/10", "unit": "V", "class": "voltage"}, {"name": "HV_Power", "expression": "([B19:B20]/10)*((65536-([B17:B18]))/10)", "unit": "W", "class": "power"}, {"name": "Batt_MaxT", "expression": "B21", "unit": "°C", "class": "temperature"}, {"name": "Batt_MinT", "expression": "B22", "unit": "°C", "class": "temperature"}, {"name": "Batt_Temp_1", "expression": "B23", "unit": "°C", "class": "temperature"}, {"name": "Batt_Temp_2", "expression": "B25", "unit": "°C", "class": "temperature"}, {"name": "Batt_Temp_3", "expression": "B26", "unit": "°C", "class": "temperature"}, {"name": "Batt_Temp_4", "expression": "B27", "unit": "°C", "class": "temperature"}, {"name": "Batt_InletT", "expression": "B30", "unit": "°C", "class": "temperature"}, {"name": "Max_Cell_V", "expression": "B31/50", "unit": "V", "class": "voltage"}, {"name": "Max_Cell_V_No", "expression": "B33", "unit": "none", "class": "none"}, {"name": "Min_Cell_V", "expression": "B34/50", "unit": "V", "class": "voltage"}, {"name": "Min_Cell_V_No", "expression": "B35", "unit": "none", "class": "none"}, {"name": "Aux_Batt_Volts", "expression": "B38*0.1", "unit": "V", "class": "voltage"}]}, {"pid_init": "ATSH7E4;", "pid": "2201057", "parameters": [{"name": "SOH", "expression": "[B34:B35]/10", "unit": "%", "class": "battery"}, {"name": "SOC_D", "expression": "B41/2", "unit": "%", "class": "battery"}, {"name": "Min_Cell_Det_No", "expression": "B39", "unit": "none", "class": "none"}, {"name": "Max_Cell_Det_No", "expression": "B36", "unit": "none", "class": "none"}, {"name": "Min_Cell_Det", "expression": "[B37:B38]/10", "unit": "%", "class": "battery"}]}, {"pid_init": "ATSH7E2;", "pid": "21014", "parameters": [{"name": "GearSelector_Raw", "expression": "B10", "unit": "none", "class": "none"}, {"name": "Speed_Vehicle", "expression": "[B19:B20]/100", "unit": "%", "class": "battery"}, {"name": "Car_Ready", "expression": "B26:3", "unit": "none", "class": "none"}, {"name": "Car_ParkBreak", "expression": "B26:5", "unit": "none", "class": "none"}]}]}]});
+    /* the public list's parameter names (2026-12-15, the Share dialog): the names' shape and
+       the entries used here are the published ones, not all 346 of them. A probe serves its
+       own with __mockPreset.params, and null there = a browser without the internet */
+    if (path.endsWith("/.vehicle_profiles/params.json")) {
+      const own = (window.__mockPreset || {}).params;
+      if (own === null) throw new TypeError("Failed to fetch");
+      if (own) return J(own);
+      const e = (description, unit, cls, min, max) => ({ description, settings: { unit, class: cls, ...(min != null ? { min } : {}), ...(max != null ? { max } : {}) } });
+      const o = { HV_A: e("High Voltage Current", "A", "current"), HV_AH_CHARGED: e("Cumulative Charge Current", "Ah", "none", "0", "1000000"), HV_C_DIFF: e("Battery Cell Voltage Deviation", "V", "battery", "0", "4") };
+      for (let i = 1; i <= 192; i++) { const n = String(i).padStart(3, "0"); o["HV_C_V_" + n] = e("Cell Voltage " + n, "V", "battery", "0", "10"); }
+      Object.assign(o, { HV_C_V_MAX: e("HV Battery Highest cell voltage", "V", "voltage"), HV_C_V_MIN: e("HV Battery Lowest cell voltage", "V", "voltage") });
+      for (let i = 1; i <= 35; i++) o["HV_T_" + i] = e("HV Battery Temperature " + i, "\u00b0C", "temperature");
+      Object.assign(o, { HV_V: e("High Voltage Voltage", "V", "voltage"), HV_W: e("High Voltage Power in watts", "W", "power"), KWH_CHARGED: e("Total kWh Charged (Cumulative Energy Charged)", "kWh", "energy", "0", "1000000"), LV_V: e("12V Battery Voltage", "V", "voltage"),
+        SOC: e("State Of Charge", "%", "battery", "0", "100"), SOH: e("EV Battery State of Health", "%", "none", "0", "105"), SPEED: e("Vehicle Speed", "km/h", "speed") });
+      return J(o);
+    }
     /* the release notes on the release server (2026-11-02): the page fetches the
        snapshot's notes_url itself; the shim answers any notes file under that tree */
     if (path.startsWith("/meatpiHQ/meatpi-devices/main/") && path.endsWith(".md")) return T(FW_NOTES);
@@ -4506,6 +4612,12 @@ input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var
 .btn.gh{background:transparent;border-color:transparent;color:var(--text-2)}
 .btn.gh:hover{background:var(--surface-2);color:var(--text)}
 
+/* three axes in columns (Advanced, the motion sensor) */
+.axes{display:grid;grid-template-columns:auto repeat(3,minmax(46px,auto)) auto;justify-content:start;gap:5px 10px;padding-top:9px;font-size:13px;color:var(--text-2)}
+.axes b,.axes .ax{text-align:right}
+.axes b{font-weight:600;font-family:var(--mono);color:var(--text)}
+.axes .ax{color:var(--text-3)}
+
 /* kv */
 .kv{display:grid;grid-template-columns:auto 1fr;gap:0 18px;margin:0}
 .kv dt{color:var(--text-2);font-size:13px;padding:9px 0;border-bottom:1px solid var(--border)}
@@ -4528,8 +4640,8 @@ input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var
 .dest-row{align-items:start;padding:8px 6px;border-top:1px solid var(--border)}
 .dest-row .dest-cell{min-height:37px;display:flex;align-items:center;min-width:0}
 .dest-row .dest-url{display:flex;flex-direction:column;min-width:0}
-.dest-sub{color:var(--text-2);font-size:11.5px;margin-top:3px;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dest-sub i{font-style:normal;color:var(--text-3)}
+.dest-sub{color:var(--text-2);font-size:11.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dest-sub i{font-style:normal;color:var(--text-3);margin:0 6px}
 .dest-row .btn.on{background:var(--primary-tint);color:var(--primary)}
 .dest-panel{margin:0 6px 12px 54px;padding:6px 18px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)}
 .dest-panel .frow{grid-template-columns:150px minmax(0,1fr);padding:8px 0;border-bottom:1px solid var(--border)}
@@ -4692,7 +4804,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var
 .modal.wide{max-width:640px}
 /* the login form (2026-12-04): over everything, the page behind it is not shown */
 #logoutbtn[hidden]{display:none}
-#login{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:var(--bg);padding:18px}
+#login{position:fixed;inset:0;z-index:200;display:grid;place-items:center;place-items:safe center;overflow:auto;background:var(--bg);padding:18px}
 #login .modal{max-width:380px}
 #login .modal p{margin-bottom:12px}
 #login input[type=password],.pwdlg input[type=password]{width:100%}
@@ -4701,6 +4813,11 @@ input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var
 #login[data-setup] input[type=password]+input[type=password]{margin-top:8px}
 #login[data-setup] label{display:flex;align-items:center;gap:2px;font-size:12.5px;font-weight:600;color:var(--text-2);margin:10px 0 2px}
 #login[data-setup] .modal[hidden],#login[data-setup] [data-admin][hidden]{display:none}
+/* a phone shows these forms at its own width (formViewport): fields a finger
+   hits, and 16 px so that iOS does not zoom into the field */
+@media(max-width:600px){#login .modal{max-width:430px}#login .modal p{font-size:15px}
+  #login input[type=password]{font-size:16px;height:44px}#login .btn{font-size:15px;height:42px;padding:0 18px}
+  #login[data-setup] label,.setupleft,.pwnote{font-size:14px}}
 .setupleft{min-height:18px;margin-top:6px;font-size:12.5px;color:var(--text-3)}
 #login~.ibubble{z-index:210}
 .pwnote{min-height:18px;margin-top:8px;font-size:12.5px;color:var(--danger)}
@@ -4843,6 +4960,8 @@ input[type="range"]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var
   .page{padding:18px 14px 48px}
   .tiles{grid-template-columns:repeat(2,1fr)}
   .frow{grid-template-columns:1fr;gap:5px 0}
+  .frow .help{grid-column:1}   /* in column 2 it makes one, and the label is squeezed beside it */
+  .dest-panel .frow .help{grid-column:2}   /* keeps its two columns here */
   .frow>label{margin-top:10px}
 }
 @media(max-width:480px){
@@ -4971,8 +5090,16 @@ async function authPost(path,body){
   let d=null;try{d=await r.json();}catch{}
   return{status:r.status,ok:r.ok,d:d||{}};
 }
+/* The page has a fixed layout 1024 px wide (line 5), so a form alone on it is a
+   third of a phone's width. While one of the three forms below is up, the phone
+   shows the page at the phone's own width (2026-12-18); each form ends in a
+   reload or a restart, which brings the fixed layout back. A computer ignores
+   the tag. */
+function formViewport(){const m=document.querySelector("meta[name=viewport]");
+  if(m)m.content="width=device-width, initial-scale=1, viewport-fit=cover";}
 function loginShow(){
   if($("#login"))return;
+  formViewport();
   /* a user name field a password manager can file the password under */
   const user=h("input",{type:"text",name:"username",autocomplete:"username",value:"admin",style:"display:none",tabindex:"-1","aria-hidden":"true"});
   const pw=h("input",{type:"password",name:"password",autocomplete:"current-password","aria-label":"Admin password",placeholder:"Admin password",required:true});
@@ -4999,6 +5126,7 @@ function loginShow(){
    asked behind this form, and the device answers nothing else anyway */
 function firstShow(){
   if($("#login"))return;
+  formViewport();
   const user=h("input",{type:"text",name:"username",autocomplete:"username",value:"admin",style:"display:none",tabindex:"-1","aria-hidden":"true"});
   const fld=label=>h("input",{type:"password",autocomplete:"new-password","aria-label":label,placeholder:label,required:true});
   const nw=fld("New password"),rep=fld("New password again");
@@ -5029,6 +5157,7 @@ function firstShow(){
    use. An admin password that is stored already is not asked for again. */
 function setupShow(){
   if($("#login"))return;
+  formViewport();
   const s={admin:true,lim:{ap_min:8,ap_max:63,admin_min:8,admin_max:64},view:"",miss:0,timer:null};
   const mmss=n=>(n/60|0)+":"+String(n%60).padStart(2,"0");
   const fld=(label,ac)=>h("input",{type:"password",autocomplete:ac,"aria-label":label,placeholder:label,required:true});
@@ -5053,6 +5182,7 @@ function setupShow(){
       catch{note.textContent="WiCAN did not answer. Check the connection and try again.";btn.disabled=false;return;}
       btn.disabled=false;
       if(!a.ok){note.textContent=a.d.error||("HTTP "+a.status);return;}
+      setupNext(true); /* the passwords are on their way: Quick Setup is what comes after the restart */
       show("press");paint(a.d);
     }},
     h("h3",{},"Set up this WiCAN"),
@@ -5263,6 +5393,13 @@ function sleepWillBeEnabled(){
 function apDefaultPassword(){return !!(conn.wifi&&conn.wifi.ap_default_password);}
 /* Quick Setup's "Skip setup for now": per browser session, never persisted */
 function setupSkipped(){try{return sessionStorage.getItem("wican-setup-skip")==="1";}catch(_){return false;}}
+/* The setup with the button gives the device its two passwords and nothing else:
+   no home network, no car. Its page leaves this mark, and the next visit that
+   names no page opens Quick Setup (2026-12-18); finishing or leaving Quick
+   Setup takes the mark away. A device in use never gets it. */
+function setupNext(v){const K="wican-setup-next";
+  try{if(v===undefined)return localStorage.getItem(K)==="1";if(v)localStorage.setItem(K,"1");else localStorage.removeItem(K);}catch(_){}
+  return false;}
 function paintApWarn(){const el=$("#apwarn");if(!el)return;const on=apDefaultPassword();
   if(on&&!el.childElementCount)el.append(ic("lock"),h("span",{},"Factory AP password: change it"));
   el.hidden=!on;}
@@ -6192,10 +6329,13 @@ const LABELS={
   /* ha_webhooks */
   "data_destinations.enabled":"Destinations","data_destinations.destinations":"Destinations",
   "ha_webhooks.url":"Webhook URL",url2:"Failover URL",interval_s:"Push interval (s)",data_mode:"Data to push",gzip:"Gzip compression",networks:"Active on",
+  "ha_webhooks.keep_open":"Keep connection open",
   manual_override:"Manual URL override",
   /* imu_manager / interface_manager */
   smd:"Significant motion detection",wom:"Wake on motion",smd_sensitivity:"Motion sensitivity",wom_threshold:"Wake threshold",
   stationary_s:"Stationary after (s)",
+  "imu_manager.live":"Live motion data","imu_manager.live_rate":"Samples per second","imu_manager.gyro_range":"Gyro range",
+  "imu_manager.accel_range":"Acceleration range",
   sta_ble_handover:"Pause the station while a phone is connected over Bluetooth",ap_ble_exclusive:"Pause the access point while a phone is connected over Bluetooth",
   /* sleep_manager */
   sleep_mv:"Sleep voltage (V)",wake_mv:"Wake-up voltage (V)",wake_delay_ms:"Wake up after (s)",sleep_delay_min:"Sleep after (min)",periodic_wakeup:"Periodic wake-up",wakeup_interval_min:"Wake up every (min)",batt_alert:"Warn me when the battery is low",batt_alert_mv:"Warn below (V)",wake_gap_min:"Between two wakes to send (min)",car_wake_mv:"Wake the car only above (V)",
@@ -6322,11 +6462,16 @@ const HELP={
   ring_len:"Frames held in memory while the card is busy: larger absorbs longer stalls (PSRAM).",
   data_mode:"Changed values only keeps pushes small; All values sends the full set every time.",
   gzip:"Compresses pushes: needs a Home Assistant integration from 2026-07 or newer.",
+  "ha_webhooks.keep_open":"One connection stays open between pushes, so a push every second arrives every second. Off: WiCAN connects again for every push (about 2 s over HTTPS).",
   smd:"Sustained movement marks the WiCAN as moving (imu.motion rule event, Motion status flag); quiet for the stationary time marks it parked.",
   wom:"A knock, door slam or vibration publishes an imu.bump rule event (the default rules forward it to MQTT). It does not wake the WiCAN from power saving. Off by default.",
   smd_sensitivity:"0 = most sensitive (more detections, more false alarms) … 4 = least sensitive.",
   wom_threshold:"Higher = a harder knock is needed before a bump event fires (1 step ≈ 4 mg; 32 ≈ 125 mg).",
   stationary_s:"Seconds without motion before the device counts as parked.",
+  "imu_manager.live":"Acceleration, rotation and temperature for apps, over WiFi and Bluetooth. Off by default.",
+  "imu_manager.live_rate":"50 is enough for driving. More samples mean more data for the app to take.",
+  "imu_manager.gyro_range":"The widest range loses a little precision. ±500 is enough for a car.",
+  "imu_manager.accel_range":"Choose ±4 g or more for track or off-road use.",
   sta_ble_handover:"Frees radio time for Bluetooth by pausing the WiFi station while a phone is connected; the station reconnects when the phone leaves.",
   ap_ble_exclusive:"The access point and Bluetooth both advertise while idle: whichever a phone connects to wins, and the other comes back when it disconnects.",
   auth_enabled:"Ask for a password before the web UI and API can be used.",
@@ -6375,6 +6520,7 @@ const ENUMS={
   dtc_protocol:{obd:"OBD (modes 03 / 07 / 0A)",uds:"UDS (service 0x19)",auto:"Automatic"},
   "autopid.std_protocol":{"0":"Automatic (chip detects)","1":"SAE J1850 PWM, 41.6 kbit/s (protocol 1)","2":"SAE J1850 VPW, 10.4 kbit/s (protocol 2)","3":"ISO 9141-2, K-line with 5 baud init (protocol 3)","4":"ISO 14230-4 KWP, K-line with 5 baud init (protocol 4)","5":"ISO 14230-4 KWP, K-line with fast init (protocol 5)","6":"CAN 11-bit 500 kbit/s (ISO 15765-4, protocol 6)","7":"CAN 29-bit 500 kbit/s (ISO 15765-4, protocol 7)","8":"CAN 11-bit 250 kbit/s (ISO 15765-4, protocol 8)","9":"CAN 29-bit 250 kbit/s (ISO 15765-4, protocol 9)"},
   "can_manager.baud":v=>v==="auto"?"Automatic (from the bus traffic)":v+" kbit/s",
+  "imu_manager.gyro_range":v=>"±"+v+" °/s","imu_manager.accel_range":v=>"±"+v+" g",
 };
 const PLACEHOLDER={
   ap_ssid:()=>"WiCAN_"+((conn.info&&conn.info.device_id)||"<device id>")+" (default)",
@@ -6400,7 +6546,7 @@ function enumLabel(key,comp,v){const m=dictGet(ENUMS,comp,key);
 function fieldPlaceholder(key,comp){const v=dictGet(PLACEHOLDER,comp,key);return typeof v==="function"?v():v;}
 /* toggle switch: the boolean control everywhere (was an Enable/Disable dropdown) */
 function switchCtl(on,onchange,opt={}){
-  const inp=h("input",{type:"checkbox",checked:!!on,onchange:e=>{txt.textContent=e.target.checked?(opt.yes||"On"):(opt.no||"Off");onchange(e.target.checked);}});
+  const inp=h("input",{type:"checkbox",checked:!!on,disabled:!!opt.disabled,onchange:e=>{txt.textContent=e.target.checked?(opt.yes||"On"):(opt.no||"Off");onchange(e.target.checked);}});
   const txt=h("span",{class:"swl"},on?(opt.yes||"On"):(opt.no||"Off"));
   const el=h("label",{class:"switch"+(opt.sm?" sm":""),title:opt.title},inp,h("span",{class:"sw"}),opt.noText?null:txt);
   el.load=v=>{inp.checked=!!v;txt.textContent=v?(opt.yes||"On"):(opt.no||"Off");};
@@ -6907,8 +7053,9 @@ async function route(){
   if(!PAGES[section])section="status";
   /* first visit (Quick Setup, 2026-10-01): while the access point still has
      the factory password, the default route opens the wizard; "Skip setup
-     for now" parks that for this browser session */
-  if(!parts[0]&&apDefaultPassword()&&!setupSkipped())section="setup";
+     for now" parks that for this browser session. The same after the setup with
+     the button, which leaves a mark for it (setupNext) */
+  if(!parts[0]&&(setupNext()||(apDefaultPassword()&&!setupSkipped())))section="setup";
   $("#app").classList.toggle("setup-focus",section==="setup");
   if(curSection&&curSection!==section&&store.count()){
     const stay=await new Promise(res=>modal({title:"Unsaved changes",
@@ -8115,11 +8262,11 @@ PAGES.automate=async(view,sub)=>{
     const ABRP_AUTHS=[["api_key_query","api_key query parameter (default)"],["api_key_header","Authorization: APIKEY header"]];
     const PH={mqtt:"~/autopid",http:"http://host/path",https:"https://host/path",abrp:"https://api.iternio.com/1/tlm/send (default)"};
     const live={};  /* name -> counters from /api/destinations */
-    const link={known:false,enabled:true,network:true,mqtt:true,ssid:""};  /* the last poll's link state */
+    const link={known:false,enabled:true,network:true,mqtt:true,ssid:"",car:undefined};  /* the last poll's link state; car = the car answers (undefined on a firmware before 2026-12-14) */
     const expanded=new Set();
     const listEl=h("div",{});
     const newName=()=>{let i=1;while(dv.destinations.some(d=>d.name==="dest"+i))i++;return "dest"+i;};
-    const blank=()=>({name:newName(),type:"mqtt",enabled:true,url:"~/autopid",period_s:5,auth:"none",auth_token:"",auth_name:"",basic_username:"",basic_password:"",api_key:"",query:"",cert_set:"",car_model:"",retain:true,full_first:true,networks:""});
+    const blank=()=>({name:newName(),type:"mqtt",enabled:true,url:"~/autopid",period_s:5,auth:"none",auth_token:"",auth_name:"",basic_username:"",basic_password:"",api_key:"",query:"",cert_set:"",car_model:"",retain:true,full_first:true,networks:"",only_car_online:false,only_on_change:false,keep_open:false});
     const chipT=(t,k,title)=>{const c=chip(t,k);if(title)c.title=title;return c;};
     const netWords=s=>{const n=splitNets(s);return n.length?n.join(", "):"its networks";};
     /* one chip, one place, one dot, a fixed vocabulary (Ali, 2026-10-07: a
@@ -8133,6 +8280,8 @@ PAGES.automate=async(view,sub)=>{
       if(l.consecutive_failures>0)return chipT("Failing"+(l.backoff_s?" · retry in "+l.backoff_s+" s":""),"crit",(l.last_error?"Last error: "+l.last_error+". ":"")+fmt.num(l.fail)+" failed in all");
       const up=d.type==="mqtt"?link.mqtt:link.network;
       if(link.known&&up===false)return chipT(d.type==="mqtt"?"Waiting for the broker":"Waiting for network","warn","Nothing counts as a failure while the link is down");
+      /* "only while the car answers" (2026-12-14): the device's saved row waits for the car */
+      if(l.only_car_online&&link.car===false)return chipT("Waiting for the car","warn","Only while the car answers: nothing has answered for 30 s. Nothing counts as a failure meanwhile; sending starts again with the car's next answer.");
       if(l.success)return chipT("Sending · "+fmt.num(l.success)+(l.fail?" · "+fmt.num(l.fail)+" failed":""),"ok",(l.last_ok_time?"Last OK "+l.last_ok_time+". ":"")+(l.next_in_s!=null?"Next in "+l.next_in_s+" s":""));
       return chipT("Waiting for the first send","",l.next_in_s!=null?"Next in "+l.next_in_s+" s":"");};
     /* the row's facts, muted, under its topic or URL */
@@ -8142,13 +8291,19 @@ PAGES.automate=async(view,sub)=>{
       else if(d.type==="abrp"){if(d.car_model)parts.push("car "+d.car_model);}
       else{const a=d.auth||"none";if(a==="bearer")parts.push("bearer token");else if(a==="basic")parts.push("basic auth");else if(a!=="none")parts.push("API key");
         if(d.cert_set)parts.push("certificate set "+d.cert_set);if(d.full_first!==false)parts.push("config and status on the first push");}
-      const el=h("div",{class:"dest-sub"});parts.forEach((p,i)=>{if(i)el.append(h("i",{},"·"));el.append(h("span",{},p));});return el;};
+      if(d.only_car_online)parts.push("while the car answers");if(d.only_on_change)parts.push("on change");
+      const el=h("div",{class:"dest-sub",title:parts.join(" · ")});parts.forEach((p,i)=>{if(i)el.append(h("i",{},"·"));el.append(h("span",{},p));});return el;};
     const secretInput=(d,key,has,ph)=>{
       const inp=h("input",{type:"password",autocomplete:"new-password",value:d[key]||"",placeholder:has?"stored, leave blank to keep":ph,
         oninput:e=>{d[key]=e.target.value;stageIt();}});
       return h("div",{class:"rowflex"},h("div",{class:"grow"},inp),h("button",{class:"btn sm gh",type:"button",title:"Show / hide",onclick:()=>inp.type=inp.type==="password"?"text":"password"},"show"));};
     const frow=(label,ctl,help)=>h("div",{class:"frow"},h("label",{},label),h("div",{class:"ctl"},ctl),help?h("div",{class:"help"},help):null);
     const sel=(opts,cur,onchange)=>h("select",{onchange:e=>onchange(e.target.value)},...opts.map(([v,t])=>h("option",{value:v,selected:cur===v},t)));
+    /* keep_open (2026-12-16): the rows that get a connection that stays open, by the device's own rule
+       (dd_keep_slot: the first two, switched on, HTTP or HTTPS, 60 s or less). The table shows no names, so
+       a row is told by its address; a query may hold a key and stays out */
+    const keepers=()=>dv.destinations.filter(x=>x.keep_open&&x.enabled!==false&&(x.type==="http"||x.type==="https")&&(x.period_s||5)<=60).slice(0,2);
+    const addrOf=x=>(x.url||"").replace(/^https?:\/\//,"").replace(/[?#].*$/,"")||x.name;
     const rowEls={};   /* name -> {status, sub}: repainted without a rebuild */
     const repaintRow=d=>{const r=rowEls[d.name];if(!r)return;r.status.replaceChildren(statusChip(d));const ns=subLine(d);r.sub.replaceWith(ns);r.sub=ns;};
     const details=d=>{
@@ -8188,6 +8343,17 @@ PAGES.automate=async(view,sub)=>{
         rows.push(frow("First push",switchCtl(d.full_first!==false,v=>{d.full_first=v;stageIt();repaintRow(d);},{sm:true,yes:"Config + status + data",no:"Data only"}),
           "With the first option the first successful push also carries the PID tables and a device status block, so the receiver knows what it gets; every later push is {\"autopid_data\": {...}}."));
       }
+      /* when to send (2026-12-14, Ali: an option per destination, off by default): the two rules every type has */
+      rows.push(frow("Only while the car answers",switchCtl(!!d.only_car_online,v=>{d.only_car_online=v;stageIt();repaintRow(d);},{sm:true}),
+        "Sending rests 30 s after the car's last answer and starts again with its next one. Off: the last values go out every period, also with the car off."));
+      rows.push(frow("Only when a value changed",switchCtl(!!d.only_on_change,v=>{d.only_on_change=v;stageIt();repaintRow(d);},{sm:true}),
+        "A period in which no value changed is skipped. The timestamp does not count as a change."));
+      if(d.type==="http"||d.type==="https"){
+        const others=keepers().filter(x=>x!==d),full=others.length>1&&!keepers().includes(d);
+        rows.push(frow("Keep connection open",switchCtl(!!d.keep_open,v=>{d.keep_open=v;stageIt();rebuild();},{sm:true,disabled:full&&!d.keep_open}),
+          full?"Two destinations keep their connection already ("+others.map(addrOf).join(" and ")+"): this one connects for every send.":
+            "One connection stays open between two sends, for a period of 60 s or less. Two destinations at most."));
+      }
       /* the delivery counters, from the device: what the status chip sums up */
       const st=live[d.name];
       const kv=st?h("div",{class:"dest-kv"},
@@ -8195,6 +8361,8 @@ PAGES.automate=async(view,sub)=>{
         h("b",{},"Failed"),h("span",{},fmt.num(st.fail)+(st.consecutive_failures?" · "+st.consecutive_failures+" in a row":"")+(st.backoff_s?" · backing off "+st.backoff_s+" s":"")),
         h("b",{},"Skipped, offline"),h("span",{},fmt.num(st.skipped_offline)),
         h("b",{},"Skipped, other network"),h("span",{},fmt.num(st.skipped_network||0)),
+        h("b",{},"Skipped, car silent"),h("span",{},fmt.num(st.skipped_car_silent||0)),
+        h("b",{},"Skipped, no change"),h("span",{},fmt.num(st.skipped_unchanged||0)),
         h("b",{},"Last OK"),h("span",{class:"mono"},st.last_ok_time||"-"),
         h("b",{},"Last error"),h("span",{},st.last_error?st.last_error+(st.last_error_time?" ("+st.last_error_time+")":""):"-"),
         ...(st.next_in_s!=null?[h("b",{},"Next"),h("span",{},"in "+st.next_in_s+" s")]:[]))
@@ -8216,7 +8384,7 @@ PAGES.automate=async(view,sub)=>{
           h("div",{class:"dest-hdr"},h("span",{},"On"),h("span",{},"Type"),h("span",{},"Topic or URL"),h("span",{},"Every"),h("span",{},"Status"),h("span",{})),
           ...dv.destinations.flatMap(d=>{
             const open=expanded.has(d.name);
-            const optBtn=h("button",{class:"btn sm gh"+(open?" on":""),type:"button","aria-expanded":open?"true":"false",title:"Authentication, certificate set, the networks it is active on, the delivery counters",onclick:()=>{if(open)expanded.delete(d.name);else expanded.add(d.name);rebuild();}},"Options",ic(open?"up":"down"));
+            const optBtn=h("button",{class:"btn sm gh"+(open?" on":""),type:"button","aria-expanded":open?"true":"false",title:"Authentication, certificate set, the networks it is active on, when to send, the delivery counters",onclick:()=>{if(open)expanded.delete(d.name);else expanded.add(d.name);rebuild();}},"Options",ic(open?"up":"down"));
             const testBtn=h("button",{class:"btn sm gh",type:"button","data-dest-test":d.name,title:live[d.name]?"Deliver once now (uses the saved table)":"Runs after the restart: the device tests the saved table",disabled:!live[d.name],onclick:e=>testOne(d,e.currentTarget)},"Test");
             const status=h("div",{class:"dest-cell","data-dest-status":d.name},statusChip(d));
             const sub=subLine(d);
@@ -8262,7 +8430,7 @@ PAGES.automate=async(view,sub)=>{
     const pollStats=async()=>{const r=await tryGet("/api/destinations");if(!r)return;
       for(const k of Object.keys(live))delete live[k];
       for(const e of (r.destinations||[]))live[e.name]=e;
-      link.known=true;link.enabled=r.enabled!==false;link.network=!!r.network;link.mqtt=!!r.mqtt;link.ssid=r.ssid||wifiNames.current||"";
+      link.known=true;link.enabled=r.enabled!==false;link.network=!!r.network;link.mqtt=!!r.mqtt;link.ssid=r.ssid||wifiNames.current||"";link.car=r.car_online;
       for(const el of listEl.querySelectorAll("[data-dest-status]")){const d=dv.destinations.find(x=>x.name===el.dataset.destStatus);if(d)el.replaceChildren(statusChip(d));}
       for(const b of listEl.querySelectorAll("button[data-dest-test]")){b.disabled=!live[b.dataset.destTest];}
       paintLinks();paintPend();};
@@ -9049,7 +9217,19 @@ PAGES.automate=async(view,sub)=>{
         if(inp&&!btn){btn=h("button",{class:"btn sm vp-choose",type:"button",title:"Search the published vehicle profiles"},ic("car"),"Choose profile");
           inp.style.flex="1 1 320px";inp.style.width="auto";
           ctl.replaceChildren(h("div",{class:"rowflex",style:"gap:8px;flex-wrap:wrap"},inp,btn));}
-        if(btn)btn.onclick=()=>openPicker();}
+        if(btn)btn.onclick=()=>openPicker();
+        /* Share (2026-12-15, a user's request; Ali: the mock-up's option B): the tables as
+           they stand on this page, as the file the public list takes. The dialog is the
+           on-demand chunk web/share.js */
+        let sh=ctl&&ctl.querySelector(".vp-share");
+        if(btn&&!sh){sh=h("button",{class:"btn sm vp-share",type:"button",title:"Save this profile as a file for the public profile list"},ic("send"),"Share");btn.after(sh);}
+        if(sh)sh.onclick=async()=>{
+          const pids=k=>cfg.pids.filter(pd=>pidType(pd)===k),flts=k=>(cfg.filters||[]).filter(f=>fltKind(f)===k);
+          if(!["specific","custom"].some(k=>pids(k).length||flts(k).length))return toast("Nothing to share: there are no vehicle-specific and no custom PIDs","");
+          if(!PAGES.__share){sh.disabled=true;await loadScript("/ui/share.js");sh.disabled=false;}
+          if(!PAGES.__share)return toast("The Share dialog could not be loaded (/ui/share.js). Reload the page, or update the firmware","err");
+          PAGES.__share.open({name:(av&&av.vehicle)||"",init:(av&&av.specific_init)||"",customInit:(av&&av.custom_init)||"",
+            pids:pids("specific"),customPids:pids("custom"),filters:flts("specific"),customFilters:flts("custom"),cars:()=>picker.load()});};}
       /* file drop: the published file fills the picker, a single car is
          staged like a pick, a config export is loaded into the tables (all
          wait for Apply) */
@@ -10175,6 +10355,130 @@ PAGES.terminal=async(view)=>{
   return()=>{if(ws){const w=ws;ws=null;w.close();}};
 };
 /* ---- Advanced ---- */
+/* Level and direction (2026-12-16): the motion sensor hangs in the car at any
+   angle, so its X, Y and Z say nothing about the car until WiCAN knows where
+   up is (three seconds of rest) and where the front is (learned while
+   driving). GET /api/imu `level` says how far it is; this dialog has one view
+   for each state and changes by itself when the device does. Closing it stops
+   nothing: the device goes on alone. */
+const IMU_LEVEL_INFO="Lets WiCAN report braking, cornering, yaw rate, pitch and roll of the car instead of only the raw axes of its sensor. It is kept until you set it up again: do that when WiCAN moves to another car, or is plugged in another way.";
+function imuLevelText(d){
+  if(!d||!d.live)return "Available after Submit and the restart.";
+  const l=d.level||{};
+  if(l.state==="measuring")return "Looking for level: keep the car still.";
+  if(l.state==="level")return "Level found. WiCAN learns forward while you drive.";
+  if(l.state==="ready")return "Set up"+(l.time?" on "+new Date(l.time*1000).toLocaleDateString():"")+".";
+  return "Not set up yet.";
+}
+/* a car's value in words: 0.31, "g", "to the left", "to the right" */
+function imuSide(v,digits,unit,pos,neg){
+  if(v==null)return "-";
+  const a=Math.abs(v).toFixed(digits);
+  return a+unit+(Number(a)===0?"":" "+(v>0?pos:neg));
+}
+function imuLevelDialog(first,changed){
+  const root=$("#modal-root");
+  const p=t=>h("p",{style:"margin:0;font-size:13.5px;color:var(--text-2)"},t),help=t=>h("div",{class:"help"},t);
+  let body=null,view="",paint=()=>{};
+  const show=(name,title,step,content,actions)=>{
+    view=name;paint=()=>{};
+    body=h("div",{style:"display:flex;flex-direction:column;gap:12px","data-imudlg":name},help("Step "+step+" of 3"),...content);
+    modal({title,body,actions});
+  };
+  const close=()=>{root.classList.remove("on");root.replaceChildren();};
+  const post=async action=>{
+    try{return await api("/api/imu/level",{method:"POST",body:{action}});}
+    catch(e){toast(e.message,"err");return null;}};
+  const start=async()=>{measuring();const r=await post("measure");if(r)follow(r);else close();};
+  function ask(failed){
+    show("ask","Find level",1,[
+      failed?banner("warn","alert","The car did not stand still for three seconds within a minute. If the engine shakes it, switch the engine off and try again."):null,
+      p("Park on level ground and keep the car still for a few seconds."),
+      help("WiCAN measures which way is down and zeroes the gyro.")].filter(Boolean),
+      [{label:"Cancel"},{label:failed?"Try again":"Find level",kind:"pri",fn:start}]);
+  }
+  function measuring(){
+    const bar=h("i",{style:"width:0%"}),line=help("Measuring …");
+    show("measuring","Find level",1,[p("Keep the car still for a few seconds."),
+      h("div",{class:"meter",role:"progressbar","aria-label":"Finding level"},bar),line],
+      [{label:"Cancel",fn:async()=>{await post("cancel");changed();}}]);
+    paint=l=>{bar.style.width=l.progress+"%";line.textContent=l.moving?"The car moves: waiting until it stands still.":"Measuring …";};
+  }
+  function driving(){
+    const out=h("div",{});
+    show("level","Find forward",2,[p("Level is found. Now just drive: WiCAN learns which way is forward by itself, from straight starts and stops and the first corners."),out,
+      help("You can close this page. The yaw rate works already; braking, cornering, pitch and roll start once forward is known.")],
+      [{label:"Start over",fn:()=>ask()},{label:"Close",kind:"pri",fn:changed}]);
+    paint=l=>out.replaceChildren(kv([["Straight starts or stops",l.starts+" of 2"],["Corners",l.bend?"seen":"not yet"]]));
+  }
+  function check(){
+    const out=h("div",{});
+    show("ready","Check",3,[p("All set. The values now, as the car moves:"),out],
+      [{label:"Start over",fn:()=>ask()},{label:"Done",kind:"pri",fn:changed}]);
+    paint=(l,d)=>{const c=d.car||{};out.replaceChildren(kv([
+      ["Braking / acceleration",imuSide(c.accel,2," g","speeding up","braking")],["Cornering",imuSide(c.corner,2," g","to the left","to the right")],
+      ["Yaw rate",imuSide(c.yaw_rate,1," °/s","to the left","to the right")],["Pitch",imuSide(c.pitch,1,"°","nose up","nose down")],
+      ["Roll",imuSide(c.roll,1,"°","to the right","to the left")]]));};
+  }
+  /* what the device says decides the view; "Start over" asks first, and only its button changes anything */
+  function follow(d){
+    const l=d&&d.level;if(!l||!body||!body.isConnected)return;
+    const want=l.state==="measuring"?"measuring":l.failed&&view==="measuring"?"failed":l.state==="level"?"level":l.state==="ready"?"ready":"ask";
+    if(view!=="ask"||want==="measuring"){
+      if(want==="failed")ask(true);
+      else if(want!==view)({measuring,level:driving,ready:check,ask})[want]();
+    }
+    paint(l,d);
+  }
+  ask();view="";follow(first);
+  (async()=>{
+    while(body.isConnected){
+      await new Promise(r=>setTimeout(r,500));
+      if(!body.isConnected)break;
+      follow(await tryGet("/api/imu"));
+    }
+    changed();
+  })();
+}
+/* the newest sample in numbers, about once a second: what an app gets, and
+   which way the axes point (turn WiCAN in the hand). The stream is for apps. */
+const IMU_LIVE_INFO="The axes belong to WiCAN, not to the car. Looking at the end with the USB connector, SD card slot on the left: X points right, Y away from you into the OBD port, Z up. An axis that points up reads about 1 g while the car stands. A small rotation at rest is the sensor's own offset.";
+function imuLiveRow(){
+  const out=h("div",{"data-imulive":""},h("div",{class:"help",style:"padding-top:10px"},"…"));
+  const row=h("div",{class:"frow"},
+    h("label",{},h("span",{class:"rowflex",style:"gap:2px;margin-top:-4px"},"Live values",infoBtn("About the live values","Live values",IMU_LIVE_INFO))),
+    h("div",{class:"ctl"},out));
+  row.dataset.key="livevalues";
+  /* 1234.5 goes without the decimal (a phone's width), -0.04 is 0.0 and not -0.0 */
+  const num=(v,n)=>{if(v==null)return "-";if(Math.abs(v)>=1000)n=0;return (+v.toFixed(n)).toFixed(n);};
+  const line=(name,v,n,unit)=>[h("span",{},name),...["x","y","z"].map(k=>h("b",{},num(v&&v[k],n))),h("span",{},unit)];
+  row.paint=d=>out.replaceChildren(d.live
+    ?h("div",{class:"axes"},h("span"),...["X","Y","Z"].map(k=>h("span",{class:"ax"},k)),h("span"),
+      ...line("Acceleration",d.accel,2,"g"),...line("Rotation",d.gyro,1,"°/s"))
+    :h("div",{class:"help",style:"padding-top:10px"},"Available after Submit and the restart."));
+  return row;
+}
+/* `seen` gets every answer of the device: one request feeds both rows */
+function imuLevelRow(seen){
+  let d=null;
+  const line=h("div",{class:"help",style:"grid-column:auto","data-imulevel":""},"…");
+  const btn=h("button",{class:"btn sm",type:"button","data-imuset":"",disabled:true,onclick:()=>imuLevelDialog(d,refresh)},"Set up");
+  async function refresh(){
+    const r=await tryGet("/api/imu");
+    if(!r)return;   /* not answered: what is there stays */
+    d=r;row.live=!!d.live;seen(d);
+    line.textContent=imuLevelText(d);
+    btn.disabled=!(d&&d.live);
+    const st=d&&d.live&&d.level?d.level.state:"none";
+    btn.textContent=st==="none"?"Set up":"View";
+  }
+  const row=h("div",{class:"frow"},
+    h("label",{},h("span",{class:"rowflex",style:"gap:2px;margin-top:-7px"},"Level and direction",infoBtn("About level and direction","Level and direction",IMU_LEVEL_INFO))),
+    h("div",{class:"ctl",style:"display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center"},line,btn));
+  row.dataset.key="level";
+  row.refresh=refresh;
+  return row;
+}
 PAGES.advanced=async(view)=>{
   const p=page(view,null,"Advanced","Motion detection.");
   const wrap=h("div",{style:"display:flex;flex-direction:column;gap:16px"});p.append(wrap);
@@ -10185,17 +10489,33 @@ PAGES.advanced=async(view)=>{
   /* per-card disclosure beyond the default enabled-gate */
   const OPTS={
     /* each detector's knobs only while that detector is on */
-    imu_manager:{visible:st=>{if(!st.enabled)return["enabled"];const k=["enabled","smd","wom","cli"];
-        if(st.smd)k.push("smd_sensitivity","stationary_s");if(st.wom)k.push("wom_threshold");return k;},
-      advanced:["smd_sensitivity","wom_threshold","stationary_s"]},
+    imu_manager:{visible:st=>{if(!st.enabled)return["enabled"];const k=["enabled","smd","wom","live","cli"];
+        if(st.smd)k.push("smd_sensitivity","stationary_s");if(st.wom)k.push("wom_threshold");
+        if(st.live)k.push("livevalues","level","live_rate","gyro_range","accel_range");return k;},
+      advanced:["smd_sensitivity","wom_threshold","stationary_s","live_rate","gyro_range","accel_range"]},
   };
+  let levelRow=null;
   for(const[title,icon,comp]of blocks){
     try{const rows=await settingsForm(comp,null,OPTS[comp]||{});
+      const live=comp==="imu_manager"?rows.findIndex(r=>r.dataset.key==="live"):-1;
+      if(live>=0){
+        rows[live].querySelector("label").replaceChildren(h("span",{class:"rowflex",style:"gap:2px;margin-top:-4px"},fieldLabel("live",comp),
+          infoBtn("About the live data","Live motion data","Apps read it at /api/imu, or as a stream at /ws/imu over WiFi and on its own Bluetooth channel. The stream runs only while an app is listening. The gyro is off while WiCAN sleeps.")));
+        const liveRow=imuLiveRow();levelRow=imuLevelRow(liveRow.paint);rows.splice(live+1,0,liveRow,levelRow);rows.sync();
+      }
       if(rows.length)wrap.append(cardTools(title,icon,[],...rows));}
     catch{/* component absent in this build */}
   }
   wrap.append(note("warn","These settings affect wake-up sensitivity. Change them only if you know the effect; every field applies after Submit + reboot."));
-  return null;
+  if(!levelRow)return null;
+  await levelRow.refresh();
+  /* once a second while the sensor runs live, never two requests at once; the
+     dialog of level and direction asks by itself */
+  let n=0,busy=false;
+  const t=setInterval(async()=>{
+    if(busy||conn.state!=="online"||!levelRow.offsetParent||$("#modal-root").classList.contains("on")||(!levelRow.live&&++n%4))return;
+    busy=true;await levelRow.refresh();busy=false;},1000);
+  return()=>clearInterval(t);
 };
 
 /* the Status page's GPS row (issue #978, 2026-10-11): only while a fix exists or a USB
@@ -11661,6 +11981,7 @@ const FAULT_INFO={
   obd_chip_damaged:["The OBD chip lost its stored identity","The chip still works, but it lost what it stores about itself (its name, its version, its serial number). WiCAN uses it as it is. Contact support and include the chip configuration from System > Maintenance."],
   obd_chip_woke:["The OBD chip woke up during sleep","The chip was asleep and woke up again while WiCAN slept. WiCAN put it back to sleep. Once is harmless; a growing count means the chip has lost its sleep setting and WiCAN draws more from the car's battery while parked."],
   obd_chip_no_sleep:["The OBD chip would not sleep","WiCAN could not put the OBD chip to sleep and restarted itself to try again. While this lasts WiCAN draws more from the car's battery when parked. Contact support if it keeps coming back."],
+  i2c_bus_stuck:["An internal signal line is stuck","One of the two lines that connect WiCAN's LED, clock and motion sensor was held low, so those three parts could not answer. The detail names the line. WiCAN keeps working without them: the LED may stay dark, and the clock and motion sensing may be missing. Unplug WiCAN for ten seconds, and contact support if the fault returns."],
   boot_errors:["Errors during start-up","A part of WiCAN logged an error while it started. The detail says how many lines. Worth sending with a support request, together with the log of a start that shows them."],
   registry_headroom:["An internal table is nearly full","One of the firmware's fixed tables has two entries or fewer left. The detail names it. Nothing is lost yet; report it so that the table can be made larger."],
   boot_flash_budget:["Many flash erases during start-up","WiCAN erased more of its flash memory than expected while starting. Once after an update is normal; at every start it wears the memory. Report it with the detail."],
@@ -13667,7 +13988,8 @@ async function linkAnswers(origin){
   catch(_){return false;}
   finally{clearTimeout(t);}
 }
-function skipSetup(){try{sessionStorage.setItem(SKIP_KEY,"1");}catch(_){}location.hash="#/status";}
+function skipSetup(){setupNext(false);try{sessionStorage.setItem(SKIP_KEY,"1");}catch(_){}location.hash="#/status";}
+function exitSetup(){setupNext(false);location.hash="#/status";}
 /* the resume hash: the checks step, and the use case when it is not the
    default (the page state is lost at the new origin; without this the
    screens after the restart would wait for Home Assistant on every run) */
@@ -13725,11 +14047,12 @@ SCREENS.safety=async()=>{
   const boxes=items.map((it,i)=>h("label",{class:"qs-agree"},
     h("input",{type:"checkbox",id:"qs-agree"+i,checked:W.agree[i],onchange:e=>{W.agree[i]=e.target.checked;next.disabled=!W.agree.every(Boolean);}}),
     h("div",{},h("b",{},it[0]),h("span",{},it[1]))));
-  const fresh=apDefaultPassword();
+  const fresh=apDefaultPassword()||setupNext();
   return screen("Keep your WiCAN private",
     "WiCAN sits on your car's diagnostic port and on your WiFi. Read these three rules before it goes online. Each one needs a tick.",
-    [...(onAp()?[mobileDataOff()]:[]),...boxes,note("","The web interface has no login by default. Anyone on the same private network can open it. You can add a password later under Settings.")],
-    [btn(fresh?"Skip setup for now":"Exit setup",fresh?skipSetup:()=>{location.hash="#/status";},"gh sm"),grow(),next]);
+    [...(onAp()?[mobileDataOff()]:[]),...boxes,pwAsked()?note("","This page asks for the admin password, and so does Home Assistant when you add WiCAN there. Keep it as private as your WiFi password.")
+      :note("","This page asks for no password. Anyone on the same private network can open it. You can add one later under Settings.")],
+    [btn(fresh?"Skip setup for now":"Exit setup",fresh?skipSetup:exitSetup,"gh sm"),grow(),next]);
 };
 
 SCREENS.use=()=>{
@@ -13798,6 +14121,8 @@ SCREENS.ap=()=>{
   const next=btn("Continue",()=>go("wifi"),"pri");
   const meter=h("div",{class:"qs-strength"},h("i",{}));
   const help1=h("div",{class:"help"}),help2=h("div",{class:"help err"});
+  /* only a new password has to be written down: not while the old one is kept */
+  const keep=note("",["Your phone will ask for this new password the next time it joins ",h("b",{},apName()),". Write it down now."]);
   const type=()=>W.showPw?"text":"password";
   const pw=h("input",{id:"qs-ap-pw",type:type(),value:W.apPw,autocomplete:"new-password",placeholder:"8 to 63 characters"});
   const pw2=h("input",{id:"qs-ap-pw2",type:type(),value:W.apPw2,autocomplete:"new-password"});
@@ -13809,6 +14134,7 @@ SCREENS.ap=()=>{
     help1.textContent=v&&!ok?(v==="@meatpi#"?"That is the factory password.":"Use 8 to 63 characters."):"A phrase of three or four words is easy to remember and hard to guess.";
     help1.className="help"+(v&&!ok?" err":"");
     help2.textContent=W.apPw2&&!match?"The two passwords differ.":"";
+    keep.style.display=fresh||v?"":"none";
     /* a device that already has its own password may keep it (both blank) */
     next.disabled=fresh?!match:!(match||(!v&&!W.apPw2));};
   pw.oninput=e=>{W.apPw=e.target.value;update();};pw2.oninput=e=>{W.apPw2=e.target.value;update();};
@@ -13816,10 +14142,10 @@ SCREENS.ap=()=>{
   return screen("Secure the access point",fresh?"The access point is how you are connected right now. Give it a password only you know.":"The access point already has your own password. Leave both fields blank to keep it, or set a new one.",
     [fresh?banner("warn","lock",h("b",{},apName()+" still has the factory password (@meatpi#)."),
         " Everyone who knows WiCAN knows it. WiCAN will not save WiFi settings until it is replaced.")
-      :banner("ok","lock",h("b",{},apName()+" uses your own password."),"Nothing to do here unless you want a new one."),
+      :banner("ok","lock",h("b",{},apName()+" uses your own password.")," Nothing to do here unless you want a new one."),
      h("div",{class:"qs-row"},h("label",{for:"qs-ap-pw"},"New password"),h("div",{class:"ctl"},pw,show),h("div",{class:"help"},meter,help1)),
      h("div",{class:"qs-row"},h("label",{for:"qs-ap-pw2"},"Confirm password"),h("div",{class:"ctl"},pw2),help2),
-     note("",["Your phone will ask for this new password the next time it joins ",h("b",{},apName()),". Write it down now."])],
+     keep],
     [back(W.use==="wifi"?"use":"details"),grow(),next]);
 };
 
@@ -14337,6 +14663,7 @@ async function applyAll(saveBtn,errEl){
     W.applied=true;W.cur="reconnect";
     try{history.replaceState(null,"","#/setup/reconnect");}catch(_){}
     paint();
+    setupNext(false);   /* before the restart: the phone may be gone right behind it */
     await store.commit("Quick Setup: saving and restarting");
   }catch(e){
     staged.forEach(c=>store.unstage(c));
@@ -15328,7 +15655,7 @@ SCREENS.done=async()=>{
 PAGES.__setup=async(view,subId)=>{
   if(!document.getElementById("qs-css"))document.head.append(h("style",{id:"qs-css"},CSS));
   const p=page(view,null,"Quick Setup","Gets a new WiCAN onto your home WiFi, talking to Home Assistant or your MQTT broker, reading your vehicle and sleeping when the car is parked. About six minutes.",
-    [h("button",{class:"btn sm gh",type:"button",onclick:()=>{location.hash="#/status";}},"Exit setup")]);
+    [h("button",{class:"btn sm gh",type:"button",onclick:exitSetup},"Exit setup")]);
   railEl=h("aside",{class:"qs-rail","aria-label":"Setup steps"});
   scrEl=h("section",{class:"qs-screen","aria-live":"polite"});
   p.append(h("div",{class:"qs"},railEl,scrEl));
@@ -16112,6 +16439,387 @@ async function selftestCard(){
 
 async function cards(){return [await chipCard(),await selftestCard()];}
 PAGES.__diag={cards};
+})();
+</script>
+<script>/* web_ui_v2: Share, the dialog that turns the vehicle profile on this page into
+   the file the public profile list takes (2026-12-15, a user's request: "get a
+   file ready to download for a pull request"; Ali chose the mock-up's option B,
+   check then download). An on-demand chunk (/ui/share.js): Automate > Parameters >
+   Vehicle Specific loads it when the Share button is pressed and calls
+   PAGES.__share.open(). A classic script: it shares the page's global scope (h,
+   ic, modal, infoBtn, toast). Nothing here talks to the device and nothing is
+   sent anywhere: the browser reads two public files and saves one or two.
+
+   The public list (github.com/meatpiHQ/wican-fw, branch main) is built from
+   sources that look different from the device's table:
+     - a PID is {pid, pid_init, bus?, bus_kbps?, parameters:{NAME:"expression"}},
+       a CAN filter {frame_id:"0x284", monitor_ms, period_ms?, parameters:{...}};
+     - a parameter has NO unit and no class of its own there: both come from the
+       name's entry in .vehicle_profiles/params.json, for every car.
+   So two things go wrong silently when a table is copied over by hand, and they
+   are what the dialog settles before it saves: a name the list does not know
+   (the check on GitHub refuses it), and a row whose unit is not the unit the list
+   has for that name (it is published under the list's unit: mV read as V).
+   Expressions go out as they are: the table and the list count the bytes alike. */
+(()=>{
+const PARAMS_URL="https://raw.githubusercontent.com/meatpiHQ/wican-fw/main/.vehicle_profiles/params.json";
+const FOLDER_URL="https://github.com/meatpiHQ/wican-fw/tree/main/vehicle_profiles";
+const EXPR_MAX=95; /* the firmware's AP_EXPR_LEN without its end */
+const NAME_MAX=63; /* the device keeps this much of a vehicle's name (autopid_settings.c) */
+const CSS=`/* Share this vehicle profile (2026-12-15) */
+#modal-root.on~.ibubble{z-index:95}
+.psh{display:flex;flex-direction:column;gap:14px;max-height:min(68vh,620px);overflow-y:auto;padding:1px 4px 1px 1px}
+.psh p{margin:0}.psh .lbl{display:block;color:var(--text-2);font-weight:600;font-size:13.5px;margin-bottom:6px}
+.psh .hint{color:var(--text-3);font-size:12px;line-height:1.45;margin-top:5px}.psh .hint.bad{color:var(--danger)}
+.psh .opt{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.45}
+.psh .opt input[type=checkbox],.psh .opt input[type=radio]{width:16px;height:16px;margin:2px 0 0;flex:none}
+.psh .opt .names{color:var(--text-3)}
+.psh .it{border-top:1px solid var(--border);padding-top:14px;display:flex;flex-direction:column;gap:10px}
+.psh .it .hd{display:flex;gap:10px;align-items:center;font-size:13.5px;color:var(--text-2)}
+.psh .it .hd>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.psh .it .hd b{font-family:var(--mono);font-size:12.5px;color:var(--text);margin-right:4px}
+.psh .it .hd .chip{flex:none}
+.psh .sub{padding-left:26px}.psh .new{display:grid;grid-template-columns:minmax(0,1fr) 92px 150px;gap:8px}
+.psh .new .w{grid-column:1/-1}.psh .rowflex{gap:8px;flex-wrap:wrap}
+.psh input.bad{border-color:var(--danger)}`;
+document.head.append(h("style",{},CSS));
+
+/* ---- units ---- */
+const UNIT_WORDS={"none":"","degc":"°C","deg c":"°C","c":"°C","celsius":"°C","degf":"°F","deg f":"°F","f":"°F","kph":"km/h","kmh":"km/h","kmph":"km/h","volt":"V","volts":"V","amp":"A","amps":"A","miles":"mi","h":"hours","ohms":"Ohm","percent":"%"};
+const unitOf=u=>{const t=String(u==null?"":u).replace(/\uFFFD/g,"°").trim(),w=UNIT_WORDS[t.toLowerCase()];return w===undefined?t:w;};
+const sameUnit=(a,b)=>unitOf(a).toLowerCase()===unitOf(b).toLowerCase();
+/* unit -> [what it measures, how much of that thing's base unit one of it is] */
+const SCALE={mv:["v",.001],v:["v",1],kv:["v",1000],ma:["a",.001],a:["a",1],w:["w",1],kw:["w",1000],wh:["wh",1],kwh:["wh",1000],
+  mah:["ah",.001],ah:["ah",1],m:["m",1],km:["m",1000],mi:["m",1609.344],"m/s":["s",3.6],"km/h":["s",1],mph:["s",1.609344],
+  hpa:["p",.1],mbar:["p",.1],kpa:["p",1],bar:["p",100],psi:["p",6.894757],mpa:["p",1000],s:["t",1],min:["t",60],hours:["t",3600],ml:["l",.001],l:["l",1],ohm:["o",1],kohm:["o",1000]};
+const num=x=>String(Number(x.toPrecision(7)));
+const wrap=e=>/^[BS]\d+$|^\[[^[\]]+\]$/i.test(e)?e:"("+e+")";
+/* the expression of the same value in another unit, or null when this page does not know how */
+function convert(expr,from,to){
+  const e=String(expr||"").trim(),f=unitOf(from).toLowerCase(),t=unitOf(to).toLowerCase();
+  let r=null;
+  if(f==="°f"&&t==="°c")r="("+wrap(e)+"-32)/1.8";
+  else if(f==="°c"&&t==="°f")r=wrap(e)+"*1.8+32";
+  else if(SCALE[f]&&SCALE[t]&&SCALE[f][0]===SCALE[t][0]){
+    const k=SCALE[f][1]/SCALE[t][1],inv=1/k;
+    r=k<1&&Math.abs(inv-Math.round(inv))<1e-6?wrap(e)+"/"+Math.round(inv):wrap(e)+"*"+num(k);}
+  return e&&r&&r.length<=EXPR_MAX?r:null;
+}
+const alike=(a,b)=>{const x=SCALE[unitOf(a).toLowerCase()],y=SCALE[unitOf(b).toLowerCase()];return sameUnit(a,b)||!!(x&&y&&x[0]===y[0]);};
+
+/* ---- names ---- */
+const NAME_OK=/^[A-Za-z][A-Za-z0-9_]*$/;
+const tidyName=s=>String(s||"").replace(/([a-z0-9])([A-Z])/g,"$1_$2").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_+|_+$/g,"").toUpperCase();
+const wordsOf=s=>String(s||"").replace(/([a-z])([A-Z])/g,"$1 $2").toLowerCase().split(/[^a-z]+/).filter(w=>w.length>2);
+/* the list's name that looks most like this one: words in common (the first four
+   letters count: charge, charged, charging), the unit as the tie-break */
+function suggest(name,unit,params){
+  const mine=wordsOf(name);let best="",top=0;
+  for(const[k,v]of Object.entries(params)){
+    const theirs=[...wordsOf(k),...wordsOf(v.description)];
+    const hits=mine.filter(w=>theirs.some(t=>t.slice(0,4)===w.slice(0,4))).length;
+    if(!hits)continue;
+    const u=(v.settings||{}).unit,score=hits+(unitOf(unit)&&sameUnit(unit,u)?.8:unitOf(unit)&&alike(unit,u)?.6:0);
+    if(score>top){top=score;best=k;}}
+  return best;
+}
+/* the list's numbered names (HV_C_V_001 to 192, HV_T_1 to 35): {prefix, width, nums, description, unit} */
+function seriesOf(params){
+  const m=new Map();
+  for(const[k,v]of Object.entries(params)){
+    const x=/^(.*?)(\d+)$/.exec(k);if(!x)continue;
+    if(!m.has(x[1]))m.set(x[1],{prefix:x[1],width:x[2].length,nums:new Map(),description:String(v.description||"").replace(/\s*#?\d+\s*$/,""),unit:(v.settings||{}).unit});
+    m.get(x[1]).nums.set(Number(x[2]),k);}
+  return[...m.values()].filter(s=>s.nums.size>=5);
+}
+
+/* ---- the files ---- */
+const chain=(...parts)=>parts.map(p=>String(p||"").trim().replace(/;+$/,"")).filter(Boolean).map(p=>p+";").join("");
+const hexId=id=>"0x"+Number(id).toString(16).toUpperCase().padStart(Number(id)>0x7FF?8:3,"0");
+const fileName=car=>(String(car||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"vehicle-profile")+".json";
+const isOn=x=>x&&x.enabled!==false;
+const isPgn=pd=>/^\s*PGN:/i.test(String((pd&&pd.cmd)||""));
+const plural=(n,one,many)=>n+" "+(n===1?one:many||one+"s");
+const listed=(a,max)=>a.slice(0,max).join(", ")+(a.length>max?" and "+(a.length-max)+" more":"");
+
+/* src: {name, init, customInit, pids, customPids, filters, customFilters, cars()}
+   cars() resolves to the published list's cars, or null when it cannot be read */
+function open(src){
+  const st={name:String(src.name||""),custom:false,names:{},units:{},desc:{}};
+  let params=null,cars=null,state="loading";
+  const on={pids:(src.pids||[]).filter(isOn),customPids:(src.customPids||[]).filter(isOn),filters:(src.filters||[]).filter(isOn),customFilters:(src.customFilters||[]).filter(isOn)};
+  const anyCustom=on.customPids.length+on.customFilters.length>0;
+  if(!on.pids.length&&!on.filters.length&&anyCustom)st.custom=true; /* everything was written on the Custom tab */
+
+  /* ---- the rows that go into the file, and what stays behind ---- */
+  const muxed=f=>(f.parameters||[]).some(p=>p.mux_expr);
+  function rows(){
+    const left=[];
+    const offIn=(...k)=>k.reduce((a,x)=>a+(src[x]||[]).length-on[x].length,0);
+    const off=offIn("pids","filters")+(st.custom?offIn("customPids","customFilters"):0);
+    if(off)left.push(plural(off,"row")+" switched off");
+    const pds=[...on.pids.map(p=>[p,false]),...(st.custom?on.customPids.map(p=>[p,true]):[])];
+    const pgn=pds.filter(([p])=>isPgn(p)).length;if(pgn)left.push(plural(pgn,"J1939 group"));
+    const fls=[...on.filters,...(st.custom?on.customFilters:[])];
+    const offPrm=[...pds.map(([p])=>p),...fls].reduce((a,x)=>a+(x.parameters||[]).filter(p=>!isOn(p)).length,0);
+    if(offPrm)left.push(plural(offPrm,"parameter")+" switched off");
+    const noId=fls.filter(f=>!Number(f.frame_id)).length;if(noId)left.push(plural(noId,"CAN filter")+" without a CAN ID");
+    const bus=fls.filter(f=>Number(f.frame_id)&&f.bus&&f.bus!=="obd").length;if(bus)left.push(plural(bus,"CAN filter")+" on another bus (the list cannot hold its bus)");
+    const mux=fls.filter(f=>Number(f.frame_id)&&!(f.bus&&f.bus!=="obd")&&muxed(f)).length;if(mux)left.push(plural(mux,"CAN filter")+" with a multiplexed signal");
+    return{left,
+      pids:pds.filter(([p])=>!isPgn(p)).map(([p,custom])=>({src:p,custom,where:String(p.cmd||"").trim(),prm:(p.parameters||[]).filter(isOn)})).filter(r=>r.prm.length),
+      filters:fls.filter(f=>Number(f.frame_id)&&!(f.bus&&f.bus!=="obd")&&!muxed(f)).map(f=>({src:f,where:hexId(f.frame_id),prm:(f.parameters||[]).filter(isOn)})).filter(r=>r.prm.length)};
+  }
+  /* ---- what has to be settled ---- */
+  /* the names the list does not know: three or more that differ in their number
+     alone (Cell1, Cell2, ...) are one item, settled once */
+  function unknownItems(all){
+    if(!params)return[];
+    const items=[],by=new Map(),seen=new Set();
+    for(const p of all){const n=p.name;if(!n||params[n]||seen.has(n))continue;seen.add(n);
+      const x=/^(.*?)(\d+)(\D*)$/.exec(n),k=x?x[1]+"#"+x[3]:n;
+      if(!by.has(k))by.set(k,[]);by.get(k).push({p,x});}
+    for(const[k,v]of by){
+      if(v.length>=3&&v[0].x)items.push({key:k,group:v.map(e=>({p:e.p,digits:e.x[2],n:Number(e.x[2])})),pre:v[0].x[1],post:v[0].x[3],first:v[0].p});
+      else for(const e of v)items.push({key:e.p.name,first:e.p});}
+    return items;
+  }
+  const series=()=>{if(!series.s)series.s=seriesOf(params);return series.s;};
+  const fits=(it,s)=>{const shift=it.group.some(g=>g.n===0)?1:0;return it.group.every(g=>s.nums.has(g.n+shift))?shift:-1;};
+  const pick=it=>{ /* this item's answers, with the suggestion filled in and nothing chosen */
+    let a=st.names[it.key];
+    if(!a){
+      a=st.names[it.key]={choice:"",to:"",series:"",name:it.group?tidyName(it.pre):tidyName(it.key),desc:"",unit:unitOf(it.first.unit),cls:String(it.first.class||"")||"none"};
+      if(it.group){const can=series().filter(s=>fits(it,s)>=0);const s=can.find(x=>alike(it.first.unit,x.unit))||(unitOf(it.first.unit)?null:can[0]);a.series=s?s.prefix:"";}
+      else a.to=suggest(it.key,it.first.unit,params);}
+    return a;};
+  const newName=(it,a,g)=>it.group?tidyName(a.name)+(/\d$/.test(tidyName(a.name))||it.pre.endsWith("_")?"_":"")+g.digits+(it.post?"_"+tidyName(it.post):""):a.name;
+  /* parameter -> its name in the file ("" while it is open), and the names to add to params.json */
+  function resolve(items){
+    const to=new Map(),add={};
+    for(const it of items){
+      const a=pick(it),all=it.group||[{p:it.first}];
+      const s=it.group&&series().find(x=>x.prefix===a.series),shift=s?fits(it,s):-1;
+      for(const g of all){
+        let n="";
+        if(a.choice==="known")n=it.group?(shift>=0?s.nums.get(g.n+shift):""):(params[a.to]?a.to:"");
+        else if(a.choice==="new"&&a.desc.trim().length>2){
+          n=newName(it,a,g);
+          if(!NAME_OK.test(n)||params[n])n="";
+          else{const lim=k=>g.p[k]==null||g.p[k]===""?{}:{[k]:String(g.p[k])};
+            add[n]={description:a.desc.trim()+(it.group?" "+g.digits:""),settings:{unit:a.unit,class:a.cls||"none",...lim("min"),...lim("max")}};}}
+        to.set(g.p.name,n);}}
+    return{to,add};
+  }
+  /* a few published profiles have a name in two PIDs. The page's import calls the second
+     one X_2 (profileToPids): it goes out as X again, where the list does have an X twice */
+  let often=null;
+  const twin=n=>{
+    const x=/^(.+)_([2-9])$/.exec(n||"");if(!x||params[n]||!params[x[1]])return"";
+    if(!often){often=new Map();for(const c of cars||[]){const k=new Map();
+      for(const q of[...(c.pids||[]),...(c.filters||[])])for(const p of(q.parameters||[]))k.set(p.name,(k.get(p.name)||0)+1);
+      for(const[a,b]of k)if(b>(often.get(a)||1))often.set(a,b);}}
+    return(often.get(x[1])||1)>=Number(x[2])?x[1]:"";};
+  function look(){
+    const r=rows(),all=[...r.pids,...r.filters].flatMap(x=>x.prm),back=new Map();
+    if(params)for(const x of[...r.pids,...r.filters]){const has=new Set(x.prm.map(p=>p.name));
+      for(const p of x.prm){const b=twin(p.name);if(b&&!has.has(b)){back.set(p.name,b);has.add(b);}}}
+    const items=unknownItems(all.filter(p=>!back.has(p.name))),{to,add}=resolve(items);
+    const final=p=>back.get(p.name)||(to.has(p.name)?to.get(p.name):p.name);
+    const stop=[]; /* what only the page behind the dialog can settle */
+    const blank=all.filter(p=>!String(p.name||"").trim()||!String(p.expression||"").trim()).length;
+    if(blank)stop.push(plural(blank,"parameter has","parameters have")+" no name or no expression. Fill it in on the page, then share again.");
+    if(!r.pids.length)stop.push("The public list takes a profile with one PID at least.");
+    const noCmd=r.pids.filter(x=>!x.where).length;
+    if(noCmd)stop.push(plural(noCmd,"PID has","PIDs have")+" no request. Fill it in on the page, then share again.");
+    const seen=new Set(),twice=new Set();
+    for(const p of all){const n=final(p);if(!n||back.has(p.name))continue;if(seen.has(n))twice.add(n);seen.add(n);}
+    /* units: the rows grouped by "mine -> the list's" */
+    const units=new Map(),bare=[];
+    if(params)for(const x of[...r.pids,...r.filters])for(const p of x.prm){
+      const n=final(p),e=params[n];if(!n||!e)continue;
+      const theirs=unitOf((e.settings||{}).unit),mine=unitOf(p.unit);
+      if(!theirs||sameUnit(mine,theirs))continue;
+      if(!mine){bare.push(n+" "+theirs);continue;}
+      const k=mine+">"+theirs;if(!units.has(k))units.set(k,{key:k,mine,theirs,list:[],can:true});
+      const u=units.get(k);u.list.push({p,n});if(convert(p.expression,mine,theirs)==null)u.can=false;}
+    /* a row that came in later (the custom box) may be one this page cannot convert */
+    for(const u of units.values())if(!u.can&&st.units[u.key]==="convert")delete st.units[u.key];
+    const car=String(st.name).trim(),pub=(cars||[]).find(c=>String(c.car_model||"").trim().toLowerCase()===car.toLowerCase())||null;
+    const nameOk=!!pub||/^[^:]*\S\s*:\s*\S/.test(car);
+    const openNames=items.filter(it=>(it.group||[{p:it.first}]).some(g=>{const n=to.get(g.p.name);return!n||twice.has(n);}));
+    const openUnits=[...units.values()].filter(u=>!st.units[u.key]);
+    const twiceLeft=[...twice].filter(n=>![...to.values()].includes(n));
+    if(twiceLeft.length)stop.push(listed(twiceLeft,3)+(twiceLeft.length===1?" is":" are")+" in the table twice. Rename one on the page, then share again.");
+    return{r,all,items,to,add,final,back,stop,units:[...units.values()],bare,twice,car,pub,nameOk,openNames,openUnits,
+      n:(nameOk?0:1)+openNames.length+openUnits.length+stop.length};
+  }
+  /* a parameter's expression as it goes out: converted where that was chosen */
+  function expr(p,n){
+    const e=params&&params[n],theirs=e?unitOf((e.settings||{}).unit):"",mine=unitOf(p.unit);
+    return mine&&theirs&&!sameUnit(mine,theirs)&&st.units[mine+">"+theirs]==="convert"?convert(p.expression,mine,theirs):String(p.expression||"").trim();}
+  /* the profile in the public list's own form */
+  function build(v){
+    const prm=list=>{const o={};for(const p of list){const n=v.final(p);o[n]=expr(p,n);}return o;};
+    const otherBus=p=>p.bus&&p.bus!=="obd";
+    const out={car_model:v.pub?v.pub.car_model:v.car,init:chain(src.init),pids:v.r.pids.map(x=>{
+      const p=x.src;
+      /* a custom PID loses its tab: the tab's init goes out ahead of it (never on
+         another bus, as on the device), its reply header as the ATCRA it stands for */
+      const init=chain(x.custom&&!otherBus(p)?src.customInit:"",p.init,x.custom&&p.rxheader?"ATCRA"+String(p.rxheader).trim():"");
+      return{pid:x.where,...(init?{pid_init:init}:{}),...(otherBus(p)?{bus:p.bus,...(Number(p.bus_kbps)?{bus_kbps:Number(p.bus_kbps)}:{})}:{}),parameters:prm(x.prm)};})};
+    if(v.r.filters.length)out.filters=v.r.filters.map(x=>({frame_id:x.where,monitor_ms:Math.min(60000,Math.max(50,Math.round(Number(x.src.monitor_ms)||1000))),
+      ...(Number(x.src.period_ms)>0?{period_ms:Math.round(Number(x.src.period_ms))}:{}),parameters:prm(x.prm)}));
+    const files=[{name:fileName(out.car_model),text:JSON.stringify(out,null,2)+"\n"}];
+    if(Object.keys(v.add).length){
+      const whole={...params,...v.add},sorted={};
+      for(const k of Object.keys(whole).sort())sorted[k]=whole[k];
+      files.push({name:"params.json",text:JSON.stringify(sorted,null,2)+"\n"});}
+    return files;
+  }
+  /* against the published profile of the same name: parameters added, changed, left out */
+  function against(v){
+    const key=(n,where,e)=>n+"|"+where+"|"+String(e).trim();
+    const was=[...(v.pub.pids||[]),...(v.pub.filters||[])].flatMap(x=>(x.parameters||[]).map(p=>({n:p.name,k:key(p.name,x.pid||hexId(Number(x.frame_id)),p.expression)})));
+    const take=f=>{const i=was.findIndex(f);return i>=0&&was.splice(i,1).length>0;};
+    const rest=[...v.r.pids,...v.r.filters].flatMap(x=>x.prm.map(p=>{const n=v.final(p);return{n,k:key(n,x.where,expr(p,n))};})).filter(m=>!take(w=>w.k===m.k));
+    const changed=rest.filter(m=>m.n&&take(w=>w.n===m.n)).length,added=rest.length-changed,gone=was.length;
+    return!added&&!changed&&!gone?"In the list already, and yours is the same.":"In the list already. Yours adds "+plural(added,"parameter")+", changes "+changed+" and leaves out "+gone+".";
+  }
+
+  /* ---- the dialog ---- */
+  const nameHint=h("div",{class:"hint"}),sum=h("span",{}),sumRow=h("label",{class:"opt"},h("input",{type:"checkbox",checked:true,disabled:true}),sum),extra=h("div",{class:"hint"}),listNote=h("div",{style:"display:contents"}),nameBox=h("div",{style:"display:contents"}),unitBox=h("div",{style:"display:contents"}),stopBox=h("div",{style:"display:contents"}),saved=h("div",{style:"display:none"});
+  const left=h("span",{class:"help",style:"margin-right:auto;align-self:center"});
+  const nameIn=h("input",{id:"psh-car",value:st.name,placeholder:"Make: Model, years",oninput:e=>{st.name=e.target.value;touch();paint();}});
+  const radio=(key,val,a,label,fn)=>h("label",{class:"opt"},h("input",{type:"radio",name:"psh-"+key,checked:a.choice===val,onchange:()=>{a.choice=val;touch();fn();}}),h("span",{},label));
+  const touch=()=>{saved.style.display="none";saved.replaceChildren();};
+  const chipOf=(ok,yes,no)=>chip(ok?yes:no,ok?"ok":"warn");
+  let seq=0;
+  function nameItem(it,v){
+    const a=pick(it),id=String(++seq),many=it.group?it.group.length:1;
+    const chipEl=h("span",{class:"chip"}),why=h("div",{class:"hint bad"}),sub=h("div",{class:"sub"});
+    /* repainted on every key without building the fields again */
+    const state=w=>{
+      const list=(it.group||[{p:it.first}]).map(g=>w.to.get(g.p.name)),dup=list.filter(n=>n&&w.twice.has(n)),ok=list.every(n=>n)&&!dup.length;
+      chipEl.className="chip "+(ok?"ok":"warn");chipEl.replaceChildren(h("span",{class:"d"}),ok?"Ready":a.choice?"Not complete":"Choose one");
+      const nm=it.group?it.group.map(g=>newName(it,a,g)).find(n=>params[n]||!NAME_OK.test(n))||"":a.name;
+      why.textContent=dup.length?listed(dup,2)+(dup.length===1?" is":" are")+" in this profile already."
+        :a.choice==="known"&&!it.group&&a.to&&!params[a.to]?a.to+" is not in the list."
+        :a.choice==="new"&&nm&&params[nm]?nm+" is in the list: use it as a name of the list."
+        :a.choice==="new"&&nm&&!NAME_OK.test(nm)?"Letters, digits and _ only, a letter first.":"";
+      why.style.display=why.textContent?"":"none";};
+    const known=()=>{
+      if(it.group){
+        const can=series().filter(s=>fits(it,s)>=0);
+        if(!can.length)return null;
+        const lab=s=>{const sh=fits(it,s),ns=it.group.map(g=>g.n+sh);return s.nums.get(Math.min(...ns))+" to "+s.nums.get(Math.max(...ns))+" ("+s.description+(unitOf(s.unit)?", "+unitOf(s.unit):"")+")";};
+        return h("div",{class:"sub"},h("select",{"aria-label":"Numbered names of the list",onchange:e=>{a.series=e.target.value;touch();paint(true);}},
+          h("option",{value:"",selected:!a.series},"Choose the names"),...can.map(s=>h("option",{value:s.prefix,selected:s.prefix===a.series},lab(s)))));}
+      const say=h("div",{class:"hint"}),tell=()=>{const e=params[a.to];say.textContent=e?e.description+(unitOf((e.settings||{}).unit)?", "+unitOf(e.settings.unit):""):"Type a few letters to search the list's names.";};
+      tell();
+      return h("div",{class:"sub"},h("input",{class:"mono",list:"psh-names","aria-label":"Name of the list for "+it.key,value:a.to,placeholder:"Search the list's names",
+        oninput:e=>{a.to=e.target.value.trim();tell();touch();paint();}, /* the units follow when the field is left: they are built again then */
+        onchange:()=>paint(true)}),say);};
+    const fresh=()=>h("div",{class:"sub new"},
+      h("input",{class:"mono w","aria-label":it.group?"New name, without the number":"New name",value:a.name,oninput:e=>{a.name=e.target.value.trim();touch();paint();}}),
+      h("input",{"aria-label":"What it is",placeholder:"What it is, in a few words",value:a.desc,oninput:e=>{a.desc=e.target.value;touch();paint();}}),
+      h("input",{class:"mono","aria-label":"Unit",placeholder:"Unit",value:a.unit,oninput:e=>{a.unit=e.target.value.trim();touch();paint();}}),
+      h("select",{"aria-label":"Class",title:"What kind of value this is, for Home Assistant",onchange:e=>{a.cls=e.target.value;touch();paint();}},
+        ...classes(a.cls).map(c=>h("option",{value:c,selected:c===a.cls},c==="none"?"no class":c))));
+    const el=h("div",{class:"it","data-name":it.key},
+      h("div",{class:"hd"},h("div",{},h("b",{},it.group?it.pre+it.group[0].digits+it.post+" to "+it.pre+it.group[many-1].digits+it.post:it.key),
+        it.group?" are "+many+" names the list does not have":" is not a name of the list"),chipEl));
+    const body=()=>{const k=known();sub.remove();
+      el.replaceChildren(el.firstChild,...[k&&radio(id,"known",a,"Use "+(it.group?"numbered names":"a name")+" of the list",again),k&&a.choice!=="new"?k:null,
+        radio(id,"new",a,it.group?"Keep them as new names":"Keep it as a new name",again),a.choice==="new"?fresh():null,why].filter(Boolean));};
+    const again=()=>{body();paint(true);};
+    body();state(v);el.state=state;return el;
+  }
+  function classes(cur){
+    const s=new Set(Object.values(params||{}).map(x=>(x.settings||{}).class).filter(Boolean));s.delete("none");if(cur&&cur!=="none")s.add(cur);
+    return["none",...[...s].sort()];}
+  function unitItem(u){
+    const names=[...new Set(u.list.map(x=>x.n))],done=st.units[u.key];
+    const set=c=>()=>{st.units[u.key]=c;touch();paint(true);};
+    return h("div",{class:"it","data-unit":u.key},
+      h("div",{class:"hd"},h("div",{},h("b",{},names.length>2?names[0]+" and "+(names.length-1)+" more":names.join(", ")),
+        (names.length===1?" is":" are")+" in "+u.mine+" here and in "+u.theirs+" in the list"),chipOf(!!done,done==="convert"?"Converted":"Ready","Unit differs")),
+      h("div",{class:"rowflex"},
+        u.can?h("button",{class:"btn sm",type:"button","aria-pressed":String(done==="convert"),disabled:done==="convert",onclick:set("convert")},"Convert to "+u.theirs+" in the file"):null,
+        h("button",{class:"btn sm gh",type:"button","aria-pressed":String(done==="same"),disabled:done==="same",title:"The expression gives "+u.theirs+" already, only the unit on this page is wrong",onclick:set("same")},"It is "+u.theirs+" already")),
+      u.can?null:h("div",{class:"hint"},"This page cannot convert "+u.mine+" to "+u.theirs+". If the values are in "+u.mine+", change the expression on the page first."));
+  }
+  let shape="";
+  /* full: the fields are built again (a choice was made); else the words alone */
+  function paint(full){
+    const v=look();paint.v=v;
+    nameIn.classList.toggle("bad",!v.nameOk);
+    nameHint.classList.toggle("bad",!v.nameOk);
+    nameHint.textContent=!v.nameOk?"Write it as Make: Model, for example Toyota: bZ4X 2022-2025.":state==="loading"?"":v.pub?against(v):cars?"Not in the list yet: this adds it.":"";
+    const ns=v.r.pids.filter(x=>!x.custom).length,np=v.r.pids.filter(x=>!x.custom).reduce((a,x)=>a+x.prm.length,0),vf=on.filters.filter(f=>v.r.filters.some(x=>x.src===f)).length;
+    sum.textContent=plural(ns,"vehicle-specific PID")+", "+plural(np,"parameter")+(vf?", "+plural(vf,"CAN filter"):"");
+    sumRow.style.display=ns||vf||!anyCustom?"":"none";
+    extra.textContent=[v.r.left.length?"Left out: "+v.r.left.join(", ")+".":"",
+      v.bare.length?(v.bare.length===1?"One parameter has":v.bare.length+" parameters have")+" no unit here. The list reads "+(v.bare.length===1?"it":"them")+" as: "+listed(v.bare,3)+".":"",
+      v.back.size?"The list has a name twice here: "+listed([...v.back].map(([a,b])=>a+" goes out as "+b),3)+".":""].filter(Boolean).join(" ");
+    extra.style.display=extra.textContent?"":"none";
+    const key=v.items.map(i=>i.key+(i.group?i.group.length:"")).join("|");
+    if(key!==shape){shape=key;nameBox.replaceChildren(...v.items.map(it=>nameItem(it,v)));}
+    for(const el of nameBox.children)el.state(v);
+    if(full||paint.units!==v.units.map(u=>u.key+u.list.length).join("|")){paint.units=v.units.map(u=>u.key+u.list.length).join("|");unitBox.replaceChildren(...v.units.map(unitItem));}
+    stopBox.replaceChildren(...v.stop.map(t=>h("div",{class:"it"},h("div",{class:"hint bad",style:"margin:0"},t))));
+    left.textContent=state==="loading"?"Reading the public list…":v.n?plural(v.n,"thing")+" to settle":params?"Ready":"Not checked";
+    dl.disabled=state==="loading"||v.n>0;
+  }
+  const links=[];
+  const give=f=>{const url=URL.createObjectURL(new Blob([f.text],{type:"application/json"}));links.push(url);return h("a",{href:url,download:f.name,class:"mono"},f.name);};
+  function save(){
+    const v=look();if(v.n||state==="loading")return;
+    const files=build(v).map(give);
+    /* a browser may ask, or drop, a second file of one click: the names stay as links */
+    files.forEach((a,i)=>setTimeout(()=>a.click(),i*400));
+    const what=(v.pub?"Open the folder of the make, then this car's file, and replace its content with the saved one.":"Open the folder of the make and add the saved file to it.")+
+      (files[1]?" params.json replaces the file of that name in the .vehicle_profiles folder, in the same pull request.":"")+" GitHub makes a copy of the repository for you when you change the first file, and offers the pull request when you save. A check then runs by itself and says what is wrong, if anything is.";
+    saved.replaceChildren(h("div",{class:"banner info"},ic("check"),h("div",{style:"flex:1"},"Saved ",files[0],files[1]?" and ":"",files[1]||"",files[1]?" with the new "+(Object.keys(v.add).length===1?"name":"names")+" in it":"",". Next: a pull request on GitHub.",
+      infoBtn("What goes where","What goes where",what)),h("a",{href:FOLDER_URL,target:"_blank",rel:"noopener",style:"white-space:nowrap"},"Open GitHub")));
+    const shut=acts.querySelector("button:not(.pri)");if(shut)shut.textContent="Close";
+    saved.style.display="";if(saved.scrollIntoView)saved.scrollIntoView({block:"nearest"});
+  }
+  const dl=h("button",{class:"btn pri",type:"button",disabled:true,onclick:save},ic("down"),"Download");
+  const cusNames=[...on.customPids.map(p=>p.name||p.cmd),...on.customFilters.map(f=>f.name||hexId(f.frame_id))];
+  const body=h("div",{class:"psh"},
+    h("p",{},"Makes the file the public profile list takes. It holds the name and the PIDs below, and nothing else from this device."),
+    h("div",{},h("label",{class:"lbl",for:"psh-car"},"Vehicle (Make: Model, years)"),nameIn,nameHint),
+    h("div",{style:"display:flex;flex-direction:column;gap:8px"},
+      sumRow,
+      anyCustom?h("label",{class:"opt"},h("input",{type:"checkbox",class:"psh-custom",checked:st.custom,onchange:e=>{st.custom=e.target.checked;touch();paint(true);}}),
+        h("span",{},[on.customPids.length?plural(on.customPids.length,"custom PID"):"",on.customFilters.length?plural(on.customFilters.length,"custom CAN filter"):""].filter(Boolean).join(" and ")+" ",h("span",{class:"names"},listed(cusNames,4)))):null,
+      extra),
+    listNote,nameBox,unitBox,stopBox,saved,h("datalist",{id:"psh-names"}));
+  const close=modal({title:"Share this vehicle profile",body,actions:[{label:"Cancel"}]});
+  const box=$("#modal-root .modal");if(box)box.classList.add("wide");
+  const acts=$("#modal-root .acts");acts.prepend(left);acts.append(dl);
+  $("#modal-root").onclick=null; /* a click beside the dialog would lose what was typed into it */
+  async function load(){
+    state="loading";listNote.replaceChildren();paint();
+    const[p,c]=await Promise.all([
+      (async()=>{try{const r=await fetch(PARAMS_URL);if(!r.ok)return null;const j=await r.json();return j&&typeof j==="object"&&Object.keys(j).length?j:null;}catch(_){return null;}})(),
+      Promise.resolve(src.cars?src.cars():null).catch(()=>null)]);
+    if(!body.isConnected)return;
+    params=p;cars=c;series.s=null;often=null;state=params?"ready":"offline";
+    /* a published name longer than the device keeps was cut when the profile was chosen */
+    const cut=String(src.name||"").trim(),whole=cut.length>=NAME_MAX-2?(cars||[]).filter(x=>String(x.car_model||"").length>NAME_MAX&&x.car_model.startsWith(cut)):[];
+    if(whole.length===1&&st.name===String(src.name||""))st.name=nameIn.value=whole[0].car_model;
+    const dlist=$("#psh-names",body);
+    if(params)dlist.replaceChildren(...Object.entries(params).map(([k,v])=>h("option",{value:k},v.description||"")));
+    else listNote.replaceChildren(h("div",{class:"banner warn"},ic("alert"),h("div",{style:"flex:1"},"The public list cannot be read from here, so names and units are not checked. This browser needs the internet for it."),
+      h("button",{class:"btn sm",type:"button",onclick:load},"Try again")));
+    paint(true);
+  }
+  load();
+  return{close};
+}
+PAGES.__share={open,convert,suggest,seriesOf,unitOf};
 })();
 </script>
 </body>

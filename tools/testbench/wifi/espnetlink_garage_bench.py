@@ -73,7 +73,7 @@ Legs (--only to pick; g9 and g11 run only when named):
       [--mode usb_rndis|wifi_modem] [--vpn A|B|none] [--dut-ip 10.42.1.194]
       [--dut localhost:18081] [--pi rpi001] [--server betty]
       [--console auto|COMx|none] [--psu auto|COMx|none] [--only g1,g2,...]
-      [--logdir DIR]
+      [--keep-open] [--logdir DIR]
 
 Prints `ESPNL GARAGE PASS`, or `ESPNL GARAGE PARTIAL PASS (legs: ...)`
 with --only or when a leg was skipped for a rig reason (no console, no
@@ -129,6 +129,8 @@ RX_SERVER = r'''
 import http.server, json, time, sys
 LOG = "/tmp/garage_rx.jsonl"
 class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"   # 1.0 closes after every reply: nothing to keep open
+    timeout = 75                    # ... and an idle one after this, as nginx
     def do_POST(self):
         n = int(self.headers.get("Content-Length", "0") or 0)
         body = self.rfile.read(n) if n else b""
@@ -392,6 +394,9 @@ def main():
     ap.add_argument("--console", default="auto")
     ap.add_argument("--psu", default="auto")
     ap.add_argument("--only", default="")
+    ap.add_argument("--keep-open", action="store_true",
+                    help="the rows keep their connection open between two "
+                    "sends (2026-12-16, testing/keepopen.md)")
     ap.add_argument("--logdir", default="")
     a = ap.parse_args()
 
@@ -541,6 +546,25 @@ def main():
         return wait_until("the DUT through the tunnel from betty",
                           obs.away_up, budget, poll=6)
 
+    def rows_kept(leg, where, names):
+        """The rows send on a connection that stays open (--keep-open): three
+        sends in a row on one, within a minute and a half."""
+        def look():
+            return {x["name"]: x for x in obs.get("/api/destinations", where).get("destinations", [])
+                    if x.get("name") in names}
+
+        def reused(d):
+            return {n: (x.get("connection") or {}).get("reused", 0) for n, x in d.items()}
+        first, t0 = reused(look()), time.time()
+        now = look()
+        while time.time() - t0 < 90 and not all(reused(now).get(n, 0) >= first.get(n, 0) + 3 for n in names):
+            time.sleep(5)
+            now = look()
+        run.check(f"{leg}_rows_keep_their_connection",
+                  all(reused(now).get(n, 0) >= first.get(n, 0) + 3 for n in names),
+                  "; ".join(f"{n}: ok {x.get('success')} fail {x.get('fail')} backoff {x.get('backoff_s')} "
+                            f"{json.dumps(x.get('connection'))}" for n, x in now.items()))
+
     def home_reach(budget):
         return wait_until("the DUT over the bench AP", obs.home_up, budget)
 
@@ -612,6 +636,10 @@ def main():
             rows.append({"name": "garage_tun", "type": "http", "enabled": True,
                          "url": f"http://{TUN_SRV}:{RX_PORT}/tun", "period_s": 5,
                          "auth": "none", "retain": False, "full_first": True})
+        if a.keep_open:
+            for r in rows:
+                if r["name"].startswith("garage_"):
+                    r["keep_open"] = True
         changes["data_destinations"] = {"enabled": True, "destinations": rows}
 
         if a.vpn != "none":
@@ -823,6 +851,8 @@ def main():
                       and tun.get("last_status") == 200,
                       f"success={tun.get('success')} fail={tun.get('fail')} "
                       f"last={tun.get('last_status')} backoff={tun.get('backoff_s')}")
+            if a.keep_open:
+                rows_kept("g3", "away", ("garage_pub", "garage_tun"))
 
         # ---- g6: dongle reboot while away ----------------------------------------------
         if "g6" in legs and a.vpn != "none":
@@ -1064,6 +1094,8 @@ def main():
         home_reach(60)
         dut.reset_check(run, st0)
         dut.passing_checks(run)
+        if a.keep_open:
+            rows_kept("end", "home", ("garage_pub",))
         obs.new_lines("home")
         run.check("away_own_E_lines_only_whitelisted", not obs.e_lines,
                   " | ".join(obs.e_lines)[:300])
