@@ -143,10 +143,14 @@ description; the important ones:
 | Telemetry values | the values to send when off Wi-Fi, e.g. `SOC/0.1,FUEL/0.5,battery.voltage/0.01,ODOMETER/1/4` |
 | Send telemetry to | the name of your Home Assistant radio, e.g. `ha` |
 
-**Where to get a radio's key:** send the car's radio a direct message from
-that radio (anything, e.g. `HELP`), then open
-`http://<wican>/api/mesh`. Under `recent` you see each sender's node id and
-its 64-hex-digit `key`. Copy both into **Trusted senders**.
+**Where to get a radio's key:** in the Meshtastic app connected to that
+radio, open **Security** and copy the **Public Key**. Paste it into **key**
+as it is (since 6.0.0-beta.1914; earlier builds need it as 64 hex digits).
+The radio's node id is shown in the app too.
+
+Or send the car's radio a direct message from that radio (anything, e.g.
+`HELP`), then open `http://<wican>/api/mesh`. Under `recent` you see each
+sender's node id and its `key` in hex. Either form works.
 
 Save, then restart the WiCAN (the settings apply at restart).
 
