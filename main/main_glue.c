@@ -197,6 +197,8 @@ static bool usb_summary(dev_status_usb_t *out)
             out->link = mesh_link_session(n, sizeof(n));
             snprintf(out->product, sizeof(out->product), "%s%s",
                      n[0] ? "Meshtastic " : "Serial device", n);
+            /* who holds the port: mesh_link, addon:<id> (2026-12-29) */
+            (void)usb_acm_cli_claimed_by(out->owner, sizeof(out->owner));
             return true;
         }
         out->kind = DEV_STATUS_USB_OTHER;
