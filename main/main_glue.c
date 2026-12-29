@@ -23,7 +23,6 @@
 #include "button_manager.h"
 #include "can_manager.h"
 #include "car_gps.h"
-#include "mesh_link.h"
 #include "cmdline_manager.h"
 #include "data_logger.h"
 #include "external_storage.h"
@@ -192,13 +191,10 @@ static bool usb_summary(dev_status_usb_t *out)
         }
         if (usb_acm_cli_connected())   /* a serial device it bound (2026-12-10) */
         {
-            char n[12];
+            /* who holds the port: addon:<id> (2026-12-29); link = held */
             out->kind = DEV_STATUS_USB_SERIAL;
-            out->link = mesh_link_session(n, sizeof(n));
-            snprintf(out->product, sizeof(out->product), "%s%s",
-                     n[0] ? "Meshtastic " : "Serial device", n);
-            /* who holds the port: mesh_link, addon:<id> (2026-12-29) */
-            (void)usb_acm_cli_claimed_by(out->owner, sizeof(out->owner));
+            out->link = usb_acm_cli_claimed_by(out->owner, sizeof(out->owner));
+            snprintf(out->product, sizeof(out->product), "Serial device");
             return true;
         }
         out->kind = DEV_STATUS_USB_OTHER;

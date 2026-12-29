@@ -2,8 +2,8 @@
    The live preview (a swatch animated to the LED's colour and mode, and why),
    the status rows as cards (the one that holds is highlighted; a condition in
    words; the colour, the mode, Try it, up / down / delete), the condition
-   editor (the statuses come from GET /api/events/status, so the Meshtastic
-   radio shows on its own; Advanced edits the raw `when`), Add row (at most
+   editor (the statuses come from GET /api/events/status, so a status an
+   add-on registers shows on its own; Advanced edits the raw `when`), Add row (at most
    8, above a last "always" row), Restore defaults, the idle colour, the brightness
    (2026-12-16) and the
    status switch, Save (the firmware's refusal sentence appears at the row it
@@ -68,7 +68,7 @@ check("the row that holds is highlighted, the others are not", rows().map((r) =>
 check("row 1 in words", sum(0) === "Wi-Fi connected is on and VPN connected is on", sum(0));
 check("row 4 is always", /^Always/.test(sum(3)), sum(3));
 const opts = $$(".led-cl select", rows()[0])[0] ? $$(".led-cl select", rows()[0])[0].options : [];
-check("an add-on status (Meshtastic) is offered, from the API", [...opts].some((o) => o.textContent === "Meshtastic radio ready"), [...opts].map((o) => o.textContent));
+check("an add-on's status (meshtastic) is offered, from the API", [...opts].some((o) => o.textContent === "Meshtastic radio ready"), [...opts].map((o) => o.textContent));
 
 /* Try it */
 btn("Try it", rows()[1]).click(); await sleep(200);
@@ -108,9 +108,9 @@ check("Restore defaults puts the four rows back", names().join("|") === "Online|
 const r4 = () => rows()[3];
 btn("Add condition", r4()).click(); await sleep(50);
 const sels = $$(".led-cl select", r4());
-sels[0].value = "mesh"; fire(sels[0], "change"); sels[1].value = "off"; fire(sels[1], "change");
-check("a condition on mesh is off is written as the rule's when",
-  JSON.stringify(staged().status[3].when) === JSON.stringify([{ value: "${status.mesh}", op: "==", val: false }]), staged() && staged().status[3].when);
+sels[0].value = "meshtastic"; fire(sels[0], "change"); sels[1].value = "off"; fire(sels[1], "change");
+check("a condition on meshtastic is off is written as the rule's when",
+  JSON.stringify(staged().status[3].when) === JSON.stringify([{ value: "${status.meshtastic}", op: "==", val: false }]), staged() && staged().status[3].when);
 check("and read back in words", /Meshtastic radio ready is off/.test(sum(3)), sum(3));
 
 /* Advanced: the raw when, with the parse error inline */

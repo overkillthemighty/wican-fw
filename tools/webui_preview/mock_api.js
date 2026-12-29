@@ -1006,8 +1006,8 @@
       { name: "logger.gate", params_schema: { type: "object", properties: { enabled: { type: "boolean" }, reason: { type: "string" } } }, undoable: false },
     ]),
     /* the status providers and the LED (2026-12-15): window.__mockLed = {ready:{id:bool}, led:{...GET /api/led}} */
-    "/api/events/status": () => { const L = window.__mockLed || {}; const r = L.ready || { wifi: true, vpn: false, usb: false, gps_fix: false, mesh: false };
-      return J([["wifi", "Wi-Fi connected"], ["vpn", "VPN connected"], ["usb", "USB device connected"], ["gps_fix", "GPS position available"], ["mesh", "Meshtastic radio ready"]]
+    "/api/events/status": () => { const L = window.__mockLed || {}; const r = L.ready || { wifi: true, vpn: false, usb: false, gps_fix: false, meshtastic: false };
+      return J([["wifi", "Wi-Fi connected"], ["vpn", "VPN connected"], ["usb", "USB device connected"], ["gps_fix", "GPS position available"], ["meshtastic", "Meshtastic radio ready"]]
         .map(([id, label]) => ({ id, label, ready: !!r[id] }))); },
     "/api/led": () => { const L = window.__mockLed || {};
       return J(L.led || { priority: "status", mode: "blink_slow", r: 255, g: 100, b: 0, brightness: 100, status: { enabled: true, row: 1, name: "Wi-Fi, no VPN", error_rows: [] } }); },
