@@ -43,9 +43,8 @@ Everything in MeatPi's v6 firmware works as before. On top of that:
 - **A transmit log** on the SD card records every frame the device sends to the car, so you can check afterwards exactly what was sent and when. It does not grow forever: each start of the device begins a new set of files in `/sd/txlog/`, a new file starts every 768 KB, and the oldest files are deleted once there are more than 60, so it never takes more than about 45 MB of the card.
 - **Sending frames to the car can wait for the answer:** `can.send` can listen on a bus for up to 5 seconds after the last frame and report what came back.
 
-### Meshtastic (experimental)
-- **Control and telemetry over LoRa** when the car has no Wi-Fi, through a stock Meshtastic radio plugged into the WiCAN's USB port. Commands are authenticated, and a Home Assistant blueprint turns the telemetry into sensors.
-- It is research-grade. Read [MESH_LINK.md](MESH_LINK.md) before relying on it for anything that moves a car.
+### Meshtastic
+- Meshtastic (control and telemetry over LoRa through a stock radio on the USB port) is no longer built into the firmware. It is now a runtime add-on, which uses the add-on engine's USB serial access. The add-on's repository is private for now.
 
 ## Installing
 
@@ -66,7 +65,7 @@ The first fork release is installed once by hand, because MeatPi's firmware does
 
 On **System → Firmware update** (Show advanced), set **Release list address** back to `https://raw.githubusercontent.com/meatpiHQ/meatpi-devices/main/`, choose the channel you want, save, and install an official release. The fork trusts MeatPi's signing key, so no extra step is needed.
 
-MeatPi's firmware ignores the settings of fork-only features (add-ons, the Status LED page, Meshtastic).
+MeatPi's firmware ignores the settings of fork-only features (add-ons, the Status LED page).
 
 ## Versions
 
@@ -75,7 +74,6 @@ A fork version is MeatPi's version followed by a two-digit fork build number. Fo
 ## More detail
 
 - [FORK.md](FORK.md): repositories, branches, signing and building, for developers.
-- [MESH_LINK.md](MESH_LINK.md): the Meshtastic link.
 - [components/HTTP_API.md](components/HTTP_API.md): the web API, including the fork's additions.
 - [TESTING.md](TESTING.md): how the firmware is tested.
 

@@ -28,12 +28,11 @@ This is a personal fork of MeatPi's WiCAN firmware, maintained for one owner's u
 
 The two code repos always go together: `volt-build` in `wican-fw` builds with `volt-build` in `meatpi-components`.
 
-**Old branches.** `mesh-link` and `mesh-link-2` held an earlier, Meshtastic-only version. They are abandoned and kept only for history. Everything in them is in `volt-build`.
+**Old branches.** `mesh-link` and `mesh-link-2` held an earlier, Meshtastic-only version. They are abandoned and kept only for history. The `mesh_link` component that followed them has been removed: Meshtastic is now a Berry add-on (its repository is private for now), so no link target is built.
 
 ## What this fork adds to MeatPi's firmware
 - **Status providers and the Status LED page.** Offered upstream.
-- **Meshtastic over USB** (`components/mesh_link`, user guide [MESH_LINK.md](MESH_LINK.md)): authenticated commands from the mesh, telemetry over LoRa.
-- **Runtime add-ons** (`components/addon_manager`): Berry add-ons from `/data/addons`, with permissions (default deny; secrets are never readable), helpers and USB serial access. Add-ons and the Meshtastic link own the USB port the same way, one owner at a time (`usb_acm_cli`'s serial claim, CDC-ACM and CP210x alike).
+- **Runtime add-ons** (`components/addon_manager`): Berry add-ons from `/data/addons`, with permissions (default deny; secrets are never readable), helpers and USB serial access. Add-ons own the USB port one at a time (`usb_acm_cli`'s serial claim, CDC-ACM and CP210x alike).
   - The **Add-ons page** lists them. An add-on can be **uninstalled** (its settings kept or deleted), **disabled** and **enabled** again (a flag file in its folder; it takes effect after a restart), and saved settings left by a removed add-on can be deleted. API: `GET /api/addons`, `DELETE /api/addons/<id>`, `POST /api/addons/<id>/disable` and `/enable` (see `components/HTTP_API.md`).
   - An add-on that crashes `auto_disable_crashes` times in a row (setting in the `addons` section, default 3, 0 = never) is **disabled by the engine** until someone enables it. Disable, enable, automatic disable and uninstall are written to the security log.
   - **Scripts can publish named values** (with a unit and an expiry) that appear in rules, Home Assistant and the logger like any other value.
