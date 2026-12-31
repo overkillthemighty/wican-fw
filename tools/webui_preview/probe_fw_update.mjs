@@ -197,7 +197,7 @@ async function openCard(preset) {
   {
     const { p, card } = await openCard({ fw: "bad_signature" });
     const j = card.querySelector(".fwu-job");
-    check("bad_signature: the last attempt says the image is not signed by MeatPi, with the device's sentence", !!j && /Last attempt: .*the downloaded image is not signed by MeatPi \(this firmware's signature is not valid\)/.test(j.textContent), j && j.textContent);
+    check("bad_signature: the last attempt says the image is not signed by a key this device trusts, with the device's sentence", !!j && /Last attempt: .*the downloaded image is not signed by a key this device trusts \(this firmware's signature is not valid\)/.test(j.textContent), j && j.textContent);
     check("bad_signature: no Cancel on a job that ended", !card.querySelector(".fwu-cancel"));
     p.close();
   }
