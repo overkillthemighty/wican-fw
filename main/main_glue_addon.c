@@ -28,6 +28,8 @@
  *        depend on fw_update), the uplink word and whether it costs mobile
  *        data (the same one fw_update uses), and whether a firmware image
  *        is on its way or an OTA upload is running (an add-on job waits).
+ *        And (2026-12-30) the HA push's add-on update keys: the summary of
+ *        addon_update goes to ha_webhooks as its provider.
  */
 #include <stdbool.h>
 #include <string.h>
@@ -36,6 +38,7 @@
 
 #include "addon_update.h"
 #include "fw_update.h"
+#include "ha_webhooks.h"
 #include "ota_manager.h"
 
 #include "main_glue.h"
@@ -67,4 +70,5 @@ void main_glue_wire_addon_update(void)
     (void)addon_update_set_source_provider(addon_source);
     (void)addon_update_set_uplink_provider(main_glue_uplink);
     (void)addon_update_set_busy_provider(addon_busy);
+    (void)ha_webhooks_set_addon_provider(addon_update_ha_summary);
 }
