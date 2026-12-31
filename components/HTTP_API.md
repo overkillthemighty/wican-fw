@@ -410,6 +410,15 @@ Errors: `{"error":"<human>","code":"<snake>"}`. Zero flash writes per check;
 a job of this device writes its NVS record at the restart and once more with
 the outcome; a dongle job writes nothing (the WiCAN never restarts for it).
 
+## 6e12c. Add-on updates: `addon_update` registers its own routes (2026-12-30)
+
+(Full reference: `addon_update/HTTP_API.md`; the design `docs/addon_update_spec.md`. Phase 2: the snapshot and the check; the install and abort routes follow with the install job. Section `addons_update` of the settings.)
+
+| Route | Method | Meaning |
+|---|---|---|
+| `/api/addon_update` | GET | the snapshot, never fetches: `enabled`, `channel` and `channel_from own\|firmware\|default`, `list {url, state never\|ok\|no_list\|error\|not_https, dropped, addons}` (404 is `no_list`, not an error), `cellular`, `busy_firmware`, `last_check {time, ok, error, etag_hit, age_s, next_in_s, count}`, `updates_available`, `installed[]` (every installed add-on: `id`, `name`, `state`, `installed`, `pending`, `known`, `installed_yanked`, `yank_reason`, `latest {version, date, summary, size, notes_url, min_fw, permissions[], resources {psram_kb, sd_kb, cpu}}`, `available`, `installable`, `reason up_to_date\|needs_firmware\|not_listed\|unknown_version\|no_list\|no_manifest\|not_https`, `needs_fw`, `added_permissions[]`, `last_result` null), `job` null while nothing runs |
+| `/api/addon_update/check` | POST | `{}` -> 202 `{"job_id","state":"checking"}` (a running check answers its id); 400 `bad_request`; 409 `busy \| busy_firmware \| no_network \| no_source \| not_https` |
+
 ## 6c. Battery: `battery_monitor` registers its own route
 
 | Route | Method | Behavior |

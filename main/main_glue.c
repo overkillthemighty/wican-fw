@@ -477,7 +477,7 @@ static const char *const WICAN_IMAGE_PREFIXES[] =
  *  the station on a network of its own carries the default route (the
  *  wire does not take it over, prefer_usb_route false); on the dongle's
  *  own access point or the USB link alone the bytes are mobile data. */
-static const char *fwu_uplink(bool *is_cellular)
+const char *main_glue_uplink(bool *is_cellular)
 {
     espnetlink_link_status_t nl;
     bool have_nl = espnetlink_link_status(&nl) == ESP_OK;
@@ -604,7 +604,7 @@ void main_glue_wire_fw_update(void)
     (void)ota_manager_set_product(
         "WiCAN PRO", WICAN_IMAGE_PREFIXES,
         sizeof(WICAN_IMAGE_PREFIXES) / sizeof(WICAN_IMAGE_PREFIXES[0]));
-    (void)fw_update_set_uplink_provider(fwu_uplink);
+    (void)fw_update_set_uplink_provider(main_glue_uplink);
     (void)ha_webhooks_set_fw_provider(fwu_ha_provider);
 }
 

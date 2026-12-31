@@ -370,6 +370,10 @@ void app_main(void)
     /* glue: the product's image names (ota_manager refuses the rest), the
        uplink word for the cellular policy and the HA push's update keys */
     main_glue_wire_fw_update();
+    /* glue: where the add-on update checker reads its list from (the firmware
+       updater's address, certificate set and channel), the uplink word and
+       whether a firmware job runs */
+    main_glue_wire_addon_update();
     /* whose firmware an update may be: the trusted signing keys and the
        owner's developer mode (item D1; no key in this build, no check) */
     main_fw_keys_wire();

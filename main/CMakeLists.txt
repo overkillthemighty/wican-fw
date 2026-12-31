@@ -4,6 +4,7 @@ set(main_srcs "main.c"
               "main_factory.c"
               "main_fw_keys.c"
               "main_glue.c"
+              "main_glue_addon.c"
               "main_glue_logger.c"
               "main_gps.c"
               "main_heap.c"
@@ -31,7 +32,7 @@ idf_component_register(
     SRCS ${main_srcs}
     INCLUDE_DIRS "."
     EMBED_FILES "web/safemode.html"
-    REQUIRES addon_manager api_http autopid ha_webhooks data_destinations battery_monitor ble_manager bridge_manager
+    REQUIRES addon_manager addon_update api_http autopid ha_webhooks data_destinations battery_monitor ble_manager bridge_manager
              ble_http ble_j2534
              bridge_endpoints
              can_manager can_selftest j1939 can_isotp_esp ext_manager uds_manager script_engine

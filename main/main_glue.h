@@ -6,6 +6,8 @@
  *         boot point where both sides exist. */
 #pragma once
 
+#include <stdbool.h>
+
 /** SD mount events flip filesystem's /sd backend. */
 void main_glue_wire_sd(void);
 
@@ -83,3 +85,13 @@ void main_glue_wire_flash_lock(void);
  *  `<add-on id>.<name>`, under the logger's own on/off setting. Before
  *  addon_manager starts the add-ons (its init is late in the boot). */
 void main_glue_wire_addon_logger(void);
+
+/** The uplink a download would take and whether it costs mobile data
+ *  (the dongle's LTE): fw_update's and addon_update's provider (2026-12-30:
+ *  was static in main_glue.c). */
+const char *main_glue_uplink(bool *is_cellular);
+
+/** Add-on updates (2026-12-30): the source (the firmware updater's address,
+ *  certificate set and channel), uplink and busy providers of addon_update,
+ *  which joins the boot through ext_manager. After fw_update_init. */
+void main_glue_wire_addon_update(void);
