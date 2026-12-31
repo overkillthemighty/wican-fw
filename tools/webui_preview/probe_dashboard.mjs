@@ -50,7 +50,7 @@ const stateChip = () => (d().querySelector("#view .phead .tools .chip") || {}).t
   const soc = tile("SOC_BMS");
   check("SOC_BMS (filter, no range): session autoscale labelled, stale after 45 s, faded", /seen this session/.test(soc.textContent) && soc.classList.contains("stale") && /stale · 45 s/.test(soc.textContent) && /Filter 0x18DAF110/.test(soc.textContent), soc.querySelector(".dfoot").textContent);
   const gps = tile("gps_speed");
-  check("external value: GPS source + navigation icon title", /External \(GPS\)/.test(gps.textContent) && gps.querySelector(".ti").title === "external value");
+  check("external value: GPS source + navigation icon + title", /\bGPS\b/.test(gps.querySelector(".dfoot").textContent) && gps.querySelector(".ti").title === "Not read from the car", gps.querySelector(".dfoot").textContent);
   check("fresh tiles are not faded", !rpm.classList.contains("stale") && !cool.classList.contains("stale"));
 
   /* group switch -> runtime toggle -> state follows */
