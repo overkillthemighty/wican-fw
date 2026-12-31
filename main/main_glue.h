@@ -95,3 +95,9 @@ const char *main_glue_uplink(bool *is_cellular);
  *  certificate set and channel), uplink and busy providers of addon_update,
  *  which joins the boot through ext_manager. After fw_update_init. */
 void main_glue_wire_addon_update(void);
+
+/** The restart hold's add-on part (2026-12-30): a reason while an add-on
+ *  package is being written (a .wca upload, an install from the update job),
+ *  else NULL. A restart (a firmware update's reboot included) waits for it,
+ *  up to the hold's 90 s. */
+const char *main_glue_addon_install_hold(void);

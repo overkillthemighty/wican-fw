@@ -630,6 +630,15 @@ static const char *restart_hold(void)
         return "the OBD chip's firmware is being updated";
     }
 
+    /* an add-on package is being written: a restart mid-install could leave
+       the add-on's folder half swapped (2026-12-30) */
+    const char *addon = main_glue_addon_install_hold();
+
+    if (addon != NULL)
+    {
+        return addon;
+    }
+
     /* a script past its flash_commit() is writing an ECU (2026-11-27) */
     return script_engine_busy_reason();
 }

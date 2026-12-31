@@ -36,6 +36,7 @@
 
 #include "esp_err.h"
 
+#include "addon_manager.h"
 #include "addon_update.h"
 #include "fw_update.h"
 #include "ha_webhooks.h"
@@ -71,4 +72,14 @@ void main_glue_wire_addon_update(void)
     (void)addon_update_set_uplink_provider(main_glue_uplink);
     (void)addon_update_set_busy_provider(addon_busy);
     (void)ha_webhooks_set_addon_provider(addon_update_ha_summary);
+}
+
+const char *main_glue_addon_install_hold(void)
+{
+    if (addon_manager_install_busy() || addon_update_installing())
+    {
+        return "an add-on is being installed";
+    }
+
+    return NULL;
 }
